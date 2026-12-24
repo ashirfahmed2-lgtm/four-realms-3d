@@ -30,6 +30,8 @@
     text-align:center; color:#dceaf2; font-size:12px; opacity:0; transition:opacity .5s ease;
     text-shadow:0 1px 6px rgba(0,0,0,.7); padding:0 16px; }
   #hint.show{ opacity:.82; }
+  #grade{ position:fixed; inset:0; z-index:4; pointer-events:none;
+    background:radial-gradient(120% 85% at 50% 42%, rgba(255,238,200,0) 42%, rgba(38,26,16,.20) 100%); }
   #load{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
     gap:16px; background:radial-gradient(120% 90% at 50% 40%, #16374f 0%, #0a1725 62%, #060e17 100%);
     color:#e7dcc4; transition:opacity .6s ease; }
@@ -47,6 +49,7 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="grade"></div>
 <div id="hud">
   <div class="chip"><b>العوالم الأربعة</b><span>نموذج 3D</span></div>
   <div id="arrive">مدينة الميناء<span>هنا تبدأ المهام</span></div>
@@ -91,8 +94,8 @@ app.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const SKY_HORIZON = new THREE.Color(0xcfe4ea);
 const SKY_ZENITH  = new THREE.Color(0x3f8fc4);
-const FOG_COLOR   = new THREE.Color(0xb9d8e2);
-scene.fog = new THREE.Fog(FOG_COLOR, 55, 165);
+const FOG_COLOR   = new THREE.Color(0xd7e6dd);
+scene.fog = new THREE.Fog(FOG_COLOR, 60, 175);
 
 const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 600);
 camera.position.set(0, 6, 14);
@@ -101,7 +104,7 @@ camera.position.set(0, 6, 14);
 function rampTexture(steps){
   const data = new Uint8Array(steps * 4);
   for (let i = 0; i < steps; i++){
-    const v = Math.round(255 * (0.42 + 0.58 * (i / (steps - 1))));
+    const v = Math.round(255 * (0.54 + 0.46 * (i / (steps - 1))));
     data[i*4] = data[i*4+1] = data[i*4+2] = v; data[i*4+3] = 255;
   }
   const t = new THREE.DataTexture(data, steps, 1, THREE.RGBAFormat);
@@ -109,7 +112,7 @@ function rampTexture(steps){
   t.needsUpdate = true;
   return t;
 }
-const TOON_RAMP = rampTexture(4);
+const TOON_RAMP = rampTexture(3);
 
 // ---------- sky dome ----------
 const skyGeo = new THREE.SphereGeometry(320, 24, 16);
@@ -131,9 +134,9 @@ const skyMat = new THREE.ShaderMaterial({
 scene.add(new THREE.Mesh(skyGeo, skyMat));
 
 // ---------- lights ----------
-const hemi = new THREE.HemisphereLight(0xdff1ff, 0x5f7a4a, 1.05);
+const hemi = new THREE.HemisphereLight(0xdff1ff, 0x7a6a45, 0.85);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2d8, 2.35);
+const sun = new THREE.DirectionalLight(0xfff0d2, 2.6);
 sun.position.set(26, 40, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
@@ -142,7 +145,7 @@ sun.shadow.camera.left = -20; sun.shadow.camera.right = 20;
 sun.shadow.camera.top = 20; sun.shadow.camera.bottom = -20;
 sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.035;
 scene.add(sun); scene.add(sun.target);
-const rim = new THREE.DirectionalLight(0xa8d8ff, 0.5);
+const rim = new THREE.DirectionalLight(0xbcd9ff, 1.15);
 rim.position.set(-24, 14, -20);
 scene.add(rim);
 // ---------- island height field ----------
@@ -908,6 +911,20 @@ const heroGeometry = (() => {
     if (capEnd) cap(lastRing, radial, lastP, new THREE.Vector3(0, 1, 0), color, pts[pts.length-1].bone, false);
   }
   const V = (x, y, z) => [x, y, z];
+  function pushGeo(g, color, bA, bB, wB){
+    const p = g.attributes.position;
+    const st = P.length / 3;
+    const w = wB || 0;
+    for (let i = 0; i < p.count; i++){
+      P.push(p.getX(i), p.getY(i), p.getZ(i));
+      C.push(color.r, color.g, color.b);
+      SI.push(bA, bB === undefined ? bA : bB, 0, 0);
+      SW.push(1 - w, w, 0, 0);
+    }
+    const idx = g.index;
+    if (idx) for (let i = 0; i < idx.count; i++) IX.push(st + idx.getX(i));
+    else for (let i = 0; i < p.count; i++) IX.push(st + i);
+  }
 
   // torso
   chain([
@@ -954,37 +971,48 @@ const heroGeometry = (() => {
     const idx = hg.index;
     for (let i = 0; i < idx.count; i++) IX.push(start + idx.getX(i));
   }
-  // eyes
+  // ---- anime face: whites, irises, pupils, highlights, lashes, brows, mouth, fringe ----
   {
-    const eg = new THREE.SphereGeometry(0.021, 6, 5);
+    const EYE_WHITE = new THREE.Color(0xfbf4e8);
+    const IRIS = new THREE.Color(0x1d5f6b);
+    const PUPIL = new THREE.Color(0x181114);
+    const MOUTH = new THREE.Color(0x8d4a42);
     for (const sx of [-1, 1]){
-      const g2 = eg.clone();
-      g2.scale(1.0, 1.3, 0.5);
-      g2.translate(sx * 0.049, 1.632, 0.126);
-      const hp = g2.attributes.position;
-      const start = P.length / 3;
-      for (let i = 0; i < hp.count; i++){
-        P.push(hp.getX(i), hp.getY(i), hp.getZ(i));
-        C.push(HERO_COLORS.eye.r, HERO_COLORS.eye.g, HERO_COLORS.eye.b);
-        SI.push(B.head, 0, 0, 0); SW.push(1, 0, 0, 0);
-      }
-      const idx = g2.index;
-      for (let i = 0; i < idx.count; i++) IX.push(start + idx.getX(i));
+      const white = new THREE.SphereGeometry(0.031, 10, 8);
+      white.scale(1.0, 1.22, 0.42); white.translate(sx * 0.052, 1.635, 0.116);
+      pushGeo(white, EYE_WHITE, B.head);
+      const iris = new THREE.SphereGeometry(0.020, 10, 8);
+      iris.scale(1.0, 1.32, 0.42); iris.translate(sx * 0.055, 1.632, 0.127);
+      pushGeo(iris, IRIS, B.head);
+      const pupil = new THREE.SphereGeometry(0.0105, 8, 6);
+      pupil.scale(1.0, 1.3, 0.42); pupil.translate(sx * 0.056, 1.631, 0.131);
+      pushGeo(pupil, PUPIL, B.head);
+      const hi = new THREE.SphereGeometry(0.0062, 6, 5);
+      hi.scale(1.0, 1.0, 0.5); hi.translate(sx * 0.047, 1.645, 0.133);
+      pushGeo(hi, EYE_WHITE, B.head);
+      const lash = new THREE.BoxGeometry(0.066, 0.011, 0.014);
+      lash.rotateZ(sx * 0.20); lash.translate(sx * 0.053, 1.655, 0.124);
+      pushGeo(lash, HERO_COLORS.hair, B.head);
+      const brow = new THREE.BoxGeometry(0.054, 0.010, 0.013);
+      brow.rotateZ(sx * 0.24); brow.translate(sx * 0.054, 1.674, 0.122);
+      pushGeo(brow, HERO_COLORS.hair, B.head);
     }
-    // brows
-    for (const sx of [-1, 1]){
-      const g3 = new THREE.BoxGeometry(0.055, 0.012, 0.014);
-      g3.rotateZ(sx * 0.16);
-      g3.translate(sx * 0.052, 1.673, 0.124);
-      const hp = g3.attributes.position;
-      const start = P.length / 3;
-      for (let i = 0; i < hp.count; i++){
-        P.push(hp.getX(i), hp.getY(i), hp.getZ(i));
-        C.push(HERO_COLORS.hair.r, HERO_COLORS.hair.g, HERO_COLORS.hair.b);
-        SI.push(B.head, 0, 0, 0); SW.push(1, 0, 0, 0);
-      }
-      const idx = g3.index;
-      for (let i = 0; i < idx.count; i++) IX.push(start + idx.getX(i));
+    const mouth = new THREE.BoxGeometry(0.042, 0.009, 0.011);
+    mouth.translate(0, 1.583, 0.125);
+    pushGeo(mouth, MOUTH, B.head);
+    // fringe strands under the hat brim
+    for (let i = 0; i < 5; i++){
+      const t = (i - 2) / 2;
+      const wdt = 0.032 - Math.abs(t) * 0.009;
+      const x0 = t * 0.082, z0 = 0.112 - Math.abs(t) * 0.018;
+      const drop = 1.636 + Math.abs(t) * 0.012;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([
+        x0 - wdt, 1.702, z0,  x0 + wdt, 1.702, z0,  x0 + wdt * 0.5, drop, z0 + 0.016,
+        x0 - wdt, 1.702, z0,  x0 + wdt * 0.5, drop, z0 + 0.016,  x0 - wdt * 0.5, drop, z0 + 0.016
+      ], 3));
+      g.setIndex([0, 1, 2, 3, 4, 5, 2, 1, 0, 5, 4, 3]);
+      pushGeo(g, HERO_COLORS.hair, B.head);
     }
   }
   // hair covering the back and sides below the hat
@@ -1178,6 +1206,47 @@ const heroGeometry = (() => {
       { p:V(0, 0.905, 0), r:[0.150, 0.114], bone:B.hips }
     ];
     chain(belt, 12, HERO_COLORS.belt);
+  }
+
+  // ---- coat details, cuffs, belt buckle, boots cuffs, sabre ----
+  {
+    const LAPEL = new THREE.Color(0x2aa79c);
+    const CUFF = new THREE.Color(0x14615f);
+    const GOLD = new THREE.Color(0xe0b44f);
+    for (const sx of [-1, 1]){
+      const lap = new THREE.BoxGeometry(0.052, 0.165, 0.022);
+      lap.rotateZ(sx * 0.26);
+      lap.translate(sx * 0.058, 1.300, 0.104);
+      pushGeo(lap, LAPEL, B.chest);
+      const cuff = new THREE.CylinderGeometry(0.049, 0.052, 0.038, 10);
+      cuff.translate(sx * 0.203, 1.060, 0);
+      pushGeo(cuff, CUFF, sx > 0 ? B.forearmL : B.forearmR);
+      const bcuff = new THREE.CylinderGeometry(0.098, 0.092, 0.045, 10);
+      bcuff.translate(sx * 0.095, 0.135, 0.02);
+      pushGeo(bcuff, new THREE.Color(0x5c3f2e), sx > 0 ? B.footL : B.footR);
+    }
+    for (let i = 0; i < 4; i++){
+      const btn = new THREE.SphereGeometry(0.011, 6, 5);
+      btn.translate(0.045, 1.245 - i * 0.048, 0.108);
+      pushGeo(btn, GOLD, i < 2 ? B.chest : B.spine);
+    }
+    const buckle = new THREE.BoxGeometry(0.05, 0.038, 0.016);
+    buckle.translate(0, 0.925, 0.113);
+    pushGeo(buckle, GOLD, B.hips);
+    // sabre: scabbard, guard, grip, pommel on the left hip
+    const tilt = 0.42;
+    const parts = [
+      [new THREE.BoxGeometry(0.030, 0.026, 0.62), -0.165, 0.860, -0.115, new THREE.Color(0x2b2a33)],
+      [new THREE.BoxGeometry(0.078, 0.020, 0.028), -0.158, 0.905, -0.060, GOLD],
+      [new THREE.BoxGeometry(0.024, 0.024, 0.135), -0.152, 0.930, -0.010, new THREE.Color(0x3b2b22)],
+      [new THREE.BoxGeometry(0.034, 0.034, 0.026), -0.148, 0.952, 0.055, GOLD],
+      [new THREE.BoxGeometry(0.020, 0.020, 0.020), -0.168, 0.826, -0.145, GOLD]
+    ];
+    for (const [g, x, y, z, col] of parts){
+      g.rotateX(tilt);
+      g.translate(x, y, z);
+      pushGeo(g, col, B.hips);
+    }
   }
 
   const g = new THREE.BufferGeometry();
