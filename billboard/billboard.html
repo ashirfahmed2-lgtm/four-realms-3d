@@ -1962,7 +1962,7 @@ function update(dt){
     while (d < -Math.PI) d += Math.PI * 2;
     hero.yaw += d * (1 - Math.exp(-dt * 13));
   }
-  if (window.__house) window.__house.tick(dt);
+  if (window.__houses) for (const _h of window.__houses) _h.tick(dt);
   hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
   heroRoot.position.copy(hero.pos);
   heroRoot.rotation.y = hero.yaw;
@@ -2006,8 +2006,9 @@ function update(dt){
   }
   // inside the hut the camera eases onto the fixed interior shot
   let stageMix = 0;
-  if (window.__houseStage && window.__house && window.__house.fade){
-    stageMix = Math.max(0, Math.min(1, (1 - window.__house.fade()) / 0.94));
+  const stageHouse = window.__houseStageFor ? window.__houseStageFor(hero.pos.x, hero.pos.z) : null;
+  if (stageHouse){
+    stageMix = Math.max(0, Math.min(1, (1 - stageHouse.fade()) / 0.94));
   }
   const lookAhead = Math.min(hero.moveSpeed * 0.34, 1.6);
   const desired = tmpV.set(
@@ -2069,7 +2070,7 @@ function update(dt){
     hero.pos.z + hero.velDir.z * lookAhead
   );
   if (stageMix > 0.001){
-    const st = window.__houseStage;
+    const st = stageHouse.stage;
     desired.lerp(stagePosV.set(st.pos.x, st.pos.y, st.pos.z), stageMix);
     targetPoint.lerp(stageAimV.set(st.aim.x, st.aim.y, st.aim.z), stageMix);
   }
@@ -2079,7 +2080,7 @@ function update(dt){
   if (!window.__camFreeze){ camera.position.copy(camPos); camera.lookAt(camTarget); }
   let wantFov = 50 + 9 * Math.min(1, hero.moveSpeed / RUN_SPEED);
   // a portrait phone sees a narrow slice of a wide room: widen a little on the interior shot
-  if (stageMix > 0.001) wantFov += (window.__houseStage.fov - wantFov) * stageMix;
+  if (stageMix > 0.001) wantFov += (stageHouse.stage.fov - wantFov) * stageMix;
   camera.fov += (wantFov - camera.fov) * (1 - Math.exp(-dt * 4));
   camera.updateProjectionMatrix();
 
@@ -2511,16 +2512,39 @@ function bridgeDeckAt(x, z){
   scene.add(bmesh);
 }
 
-// ================= the first enterable house =================
-(function(){
-  const HX = -1.0, HZ = -43.0;
-  const W = 4.4, D = 3.6, WH = 1.74;
+// ================= enterable houses =================
+// A house is a record, not a block of code. Everything that makes this hut what it
+// is - where it stands, how big it is, where the door is, who lives inside and what
+// he says - lives in one entry below. makeHouse(entry) builds it and hands back the
+// object the rest of the scene talks to. A second hut is a second entry.
+const BUILDINGS = [
+  {
+    id: 'fisher',
+    x: -1.0, z: -43.0, w: 4.4, d: 3.6, wh: 1.74,
+    doorW: 1.00, doorH: 1.60,
+    keeper: {
+      figure: 'fisherman',
+      at: { dx: 1.05, dz: -2.75 },          // from the middle of the room: near the back wall
+      lines: [                               // what you can say to him, in turn
+        'هابقى راجع مع المد.',
+        'سيب الباب مفتوح، أنا بحب النور.',
+        'فيه عاصفة جاية من ناحية الراس.'
+      ],
+      greet: 'إنت دخلت. أغلب الناس بيبصّوا على الباب وخلاص.',
+      again: 'فاكرك. آخر مرة قلت لي:'
+    }
+  }
+];
+
+function makeHouse(cfg){
+  const HX = cfg.x, HZ = cfg.z;
+  const W = cfg.w, D = cfg.d, WH = cfg.wh;
   const BASE = Math.max(terrainHeight(HX, HZ), townH(HX, HZ));
   const FLOOR = BASE + 0.20;
-  const DOORW = 1.0, DOORH = 1.60;
+  const DOORW = cfg.doorW, DOORH = cfg.doorH;
   const DOORX = HX;
   const doorL = DOORX - DOORW / 2, doorR = DOORX + DOORW / 2;
-  const KEY = 'fr3d_house_v1';
+  const KEY = 'fr3d_house_' + cfg.id;
   let state = { door: 0, visits: 0 };
   try { const raw = localStorage.getItem(KEY); if (raw) state = Object.assign(state, JSON.parse(raw)); } catch(e){}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} };
@@ -2903,12 +2927,9 @@ function bridgeDeckAt(x, z){
   hinge.rotation.y = doorAngle;
 
   // ---- the man who lives here: he remembers what you said ----
-  const NPC = { x: HX + 1.05, z: zB + 0.85 };
-  const LINES = [
-    "هابقى راجع مع المد.",
-    "سيب الباب مفتوح، أنا بحب النور.",
-    "فيه عاصفة جاية من ناحية الراس."
-  ];
+  const KEEPER = cfg.keeper;
+  const NPC = { x: HX + KEEPER.at.dx, z: HZ + KEEPER.at.dz };
+
   let greeted = false;
   // two lines, so it reads as a conversation and not a paragraph:
   // what the man says, then what you said back
@@ -3193,8 +3214,9 @@ function bridgeDeckAt(x, z){
   }
   window.__makeFigure = makeFigure;
 
+  let npcRec = null;
   {
-    const npc = makeFigure('fisherman');
+    const npc = makeFigure(KEEPER.figure);
     npc.position.set(NPC.x, FLOOR + npc.userData.h * 0.47, NPC.z);
     npc.rotation.y = 0.30;              // turned a little toward the door
     scene.add(npc);
@@ -3204,11 +3226,11 @@ function bridgeDeckAt(x, z){
     sh.rotation.x = -Math.PI / 2;
     sh.position.set(NPC.x, FLOOR + 0.012, NPC.z);
     scene.add(sh);
-    window.__npc = { group: npc, pos: NPC, state: () => ({ met: state.met, said: state.said }) };
+    npcRec = { group: npc, pos: NPC, state: () => ({ met: state.met, said: state.said }) };
   }
 
   // ---- ground: porch pad and the room floor ----
-  window.__houseGround = (x, z) => {
+  const ground = (x, z) => {
     const inRoom = x > x0 + 0.10 && x < x1 - 0.10 && z < zF + 0.05 && z > zB + 0.10;
     if (inRoom) return FLOOR;
     if (x > x0 + 0.04 && x < x1 - 0.04 && z >= zF - 0.02 && z <= zF + 1.15) return FLOOR;
@@ -3220,7 +3242,7 @@ function bridgeDeckAt(x, z){
     return -1e9;
   };
 
-  window.__houseBlocked = (x, z) => {
+  const blocked = (x, z) => {
     const pad = 0.12;
     const inDoor = x > doorL + 0.06 && x < doorR - 0.06;
     // front wall
@@ -3232,7 +3254,7 @@ function bridgeDeckAt(x, z){
     if (Math.abs(x - x1) < 0.20 && z < zF + 0.1 && z > zB - 0.1) return true;
     return false;
   };
-  window.__houseInside = (x, z) => x > x0 && x < x1 && z < zF - 0.05 && z > zB;
+  const insideRoom = (x, z) => x > x0 && x < x1 && z < zF - 0.05 && z > zB;
 
   // --- the interior gets its own composed shot ---
   // The follow camera cannot frame a 4.4 x 3.6 m room: at full distance it sits in the
@@ -3240,7 +3262,7 @@ function bridgeDeckAt(x, z){
   // one fixed place, and the follow camera eases in and out of that shot at the threshold.
   const STAGE_POS = { x: DOORX + 0.30, y: FLOOR + 1.58, z: zF - 0.45 };
   const STAGE_AIM = { x: NPC.x - 0.20, y: FLOOR + 1.20, z: NPC.z + 0.55 };
-  window.__houseStage = { pos: STAGE_POS, aim: STAGE_AIM, fov: 62 };
+  const stage = { pos: STAGE_POS, aim: STAGE_AIM, fov: 62 };
 
   // the lamp: an oil lamp in the far corner, so the room is lit on purpose and the man
   // reads at three metres instead of being a silhouette against a dark wall
@@ -3263,13 +3285,16 @@ function bridgeDeckAt(x, z){
   }
 
   let fade = 1;
-  window.__house = {
+  const record = {
+    id: cfg.id, cfg,
     pos: { x: HX, z: HZ }, door: { x: DOORX, z: zF }, base: BASE, doorY: FLOOR,
     size: { w: W, d: D, wh: WH, dw: DOORW, dh: DOORH },
+    stage, keeper: KEEPER, get npc(){ return npcRec; },
+    ground, blocked, inside: insideRoom,
     doorOpen: () => !!state.door, state: () => Object.assign({}, state),
     reset(){ state = { door: 0, visits: 0 }; save(); doorAngle = 0; hinge.rotation.y = 0; },
     dist(){ return Math.hypot(hero.pos.x - DOORX, hero.pos.z - zF); },
-    inside(){ return window.__houseInside(hero.pos.x, hero.pos.z); },
+    inRoom(){ return insideRoom(hero.pos.x, hero.pos.z); },
     fade: () => fade,
     tick(dt){
       const d = Math.hypot(hero.pos.x - DOORX, hero.pos.z - zF);
@@ -3277,19 +3302,19 @@ function bridgeDeckAt(x, z){
       const target = state.door ? -1.62 : 0;
       doorAngle += (target - doorAngle) * (1 - Math.exp(-dt * 4.2));
       hinge.rotation.y = doorAngle;
-      const inside = window.__houseInside(hero.pos.x, hero.pos.z);
+      const inside = insideRoom(hero.pos.x, hero.pos.z);
       const dn = Math.hypot(hero.pos.x - NPC.x, hero.pos.z - NPC.z);
       if (inside && dn < 2.1 && !greeted){
         greeted = true;
         if (!state.met){
           state.met = 1;
           state.visits = (state.visits || 0) + 1;
-          state.said = LINES[(state.visits - 1) % LINES.length];
+          state.said = KEEPER.lines[(state.visits - 1) % KEEPER.lines.length];
           save();
-          say('إنت دخلت. أغلب الناس بيبصّوا على الباب وخلاص.', state.said);
+          say(KEEPER.greet, state.said);
         } else {
           state.visits = (state.visits || 0) + 1; save();
-          say('فاكرك. آخر مرة قلت لي:', state.said || '...');
+          say(KEEPER.again, state.said || '...');
         }
       }
       const want = inside ? 0.06 : 1;
@@ -3303,7 +3328,39 @@ function bridgeDeckAt(x, z){
       roofFMesh.visible = fade > 0.03;
     }
   };
-})();
+  return record;
+}
+
+const houses = BUILDINGS.map(makeHouse);
+window.__houses = houses;
+// build another house at runtime from a record: this is what placing the second
+// hut in the world will call. Nothing in it knows about the first one.
+window.__spawnHouse = (cfg) => {
+  const h = makeHouse(cfg);
+  houses.push(h);
+  return h.id;
+};
+// the camera, the walk loop and the old debug hooks still talk to the first house
+window.__house = houses[0];
+window.__npc = houses[0].npc;
+window.__houseStage = houses[0].stage;
+window.__houseStageFor = (x, z) => {
+  for (const h of houses) if (h.inside(x, z)) return h;
+  return null;
+};
+window.__houseGround = (x, z) => {
+  let best = -1e9;
+  for (const h of houses){ const v = h.ground(x, z); if (v > best) best = v; }
+  return best;
+};
+window.__houseBlocked = (x, z) => {
+  for (const h of houses) if (h.blocked(x, z)) return true;
+  return false;
+};
+window.__houseInside = (x, z) => {
+  for (const h of houses) if (h.inside(x, z)) return true;
+  return false;
+};
 
 // ================= walkable ground =================
 terrainHeight = function(x, z){
