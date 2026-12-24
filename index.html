@@ -114,6 +114,19 @@ function rampTexture(steps){
 }
 const TOON_RAMP = rampTexture(3);
 
+// painted grain lifted from the painted island artwork (assets/island_pirate_2x2.webp in four-realms)
+const DETAIL_B64 = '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';
+function detailTexture(repeat){
+  const img = new Image();
+  const t = new THREE.Texture(img);
+  img.onload = () => { t.needsUpdate = true; };
+  img.src = 'data:image/jpeg;base64,' + DETAIL_B64;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
 // ---------- sky dome ----------
 const skyGeo = new THREE.SphereGeometry(320, 24, 16);
 const skyMat = new THREE.ShaderMaterial({
@@ -237,7 +250,7 @@ terrGeo.rotateX(-Math.PI / 2);
 }
 const flatGeo = terrGeo.toNonIndexed();
 flatGeo.computeVertexNormals();
-const terrainMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP });
+const terrainMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map:detailTexture(30) });
 const terrain = new THREE.Mesh(flatGeo, terrainMat);
 terrain.receiveShadow = true;
 terrain.castShadow = false;
@@ -492,6 +505,7 @@ function distToPath(x, z){
 function nearTown(x, z){ return Math.hypot(x - TOWN.x, z - TOWN.z) < 15; }
 
 const propMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, side:THREE.DoubleSide });
+const townMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map:detailTexture(4) });
 const propMatSolid = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP });
 
 // ---------- scatter props ----------
@@ -681,9 +695,12 @@ const clouds = [];
 // ---------- the settlement ----------
 {
   const gb = new GeoBuilder();
-  const plaster = new THREE.Color(0xe6d6b4), wood = new THREE.Color(0x8a6647);
-  const roofT = new THREE.Color(0xb5533a), roofS = new THREE.Color(0xc8a35c);
-  const dark = new THREE.Color(0x2c2118), stone = new THREE.Color(0x9a958a), flag = new THREE.Color(0x1f8a84);
+  const plaster = new THREE.Color(0xe9dab9), plaster2 = new THREE.Color(0xdcc9a2);
+  const wood = new THREE.Color(0x7d5b3d), woodD = new THREE.Color(0x543c26);
+  const roofT = new THREE.Color(0xb1482f), roofT2 = new THREE.Color(0x933926);
+  const roofS = new THREE.Color(0xc9a25a);
+  const stone = new THREE.Color(0xa8a091), stoneD = new THREE.Color(0x827b6e);
+  const pane = new THREE.Color(0x24242c), flag = new THREE.Color(0x1f8a84);
   const houses = [
     [-7, 3.5, 3.4, 2.8, 3.0, 0.2, 0],
     [ 5, 4.5, 3.0, 2.6, 3.2, -0.35, 1],
@@ -699,29 +716,37 @@ const clouds = [];
   for (const [dx, dz, w, hh, d, rot, kind] of houses){
     const x = TOWN.x + dx, z = TOWN.z + dz;
     const y = terrainHeight(x, z);
-    const wallC = kind ? wood : plaster;
-    const base = new THREE.BoxGeometry(w, hh, d);
-    gb.add(base, new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y + hh / 2 - 0.15, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)),
-      new THREE.Vector3(1, 1, 1)), wallC);
-    const roof = new THREE.ConeGeometry(Math.max(w, d) * 0.78, hh * 0.62, 4);
+    const rotQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0));
+    const place = (geo, lx, ly, lz, col) => {
+      const v = new THREE.Vector3(lx, 0, lz).applyQuaternion(rotQ);
+      gb.add(geo, new THREE.Matrix4().compose(new THREE.Vector3(x + v.x, y + ly, z + v.z), rotQ, new THREE.Vector3(1, 1, 1)), col);
+    };
+    // stone footing, plaster body, timber corner posts
+    place(new THREE.BoxGeometry(w + 0.22, 0.6, d + 0.22), 0, 0.16, 0, stoneD);
+    place(new THREE.BoxGeometry(w, hh, d), 0, hh / 2 + 0.22, 0, kind ? plaster2 : plaster);
+    for (const cx of [-1, 1]) for (const cz of [-1, 1]){
+      place(new THREE.BoxGeometry(0.14, hh, 0.14), cx * w / 2, hh / 2 + 0.22, cz * d / 2, woodD);
+    }
+    // eave and roof
+    place(new THREE.BoxGeometry(w + 0.46, 0.1, d + 0.46), 0, hh + 0.24, 0, woodD);
+    const roof = new THREE.ConeGeometry(Math.max(w, d) * 0.80, hh * 0.66, 4);
     gb.add(roof, new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y + hh + hh * 0.31 - 0.2, z),
+      new THREE.Vector3(x, y + hh + hh * 0.33 + 0.22, z),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot + Math.PI / 4, 0)),
       new THREE.Vector3(1, 1, 1)), kind ? roofS : roofT);
-    // door
-    const door = new THREE.BoxGeometry(0.55, 1.05, 0.12);
-    gb.add(door, new THREE.Matrix4().compose(
-      new THREE.Vector3(x + Math.sin(rot) * (d / 2 + 0.02), y + 0.45, z + Math.cos(rot) * (d / 2 + 0.02)),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)), new THREE.Vector3(1, 1, 1)), dark);
-    // window
-    const win = new THREE.BoxGeometry(0.42, 0.42, 0.1);
-    gb.add(win, new THREE.Matrix4().compose(
-      new THREE.Vector3(x + Math.sin(rot + 0.5) * (w / 2 + 0.02), y + 1.35, z + Math.cos(rot + 0.5) * (w / 2 + 0.02)),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot + 0.5, 0)), new THREE.Vector3(1, 1, 1)), dark);
+    // framed door and window on the road-facing side
+    place(new THREE.BoxGeometry(0.72, 1.24, 0.09), 0, 0.84, d / 2 + 0.02, woodD);
+    place(new THREE.BoxGeometry(0.56, 1.10, 0.06), 0, 0.78, d / 2 + 0.06, wood);
+    place(new THREE.BoxGeometry(0.86, 0.10, 0.34), 0, 0.28, d / 2 + 0.14, stone);
+    for (const wx of [-w * 0.30, w * 0.30]){
+      place(new THREE.BoxGeometry(0.42, 0.50, 0.07), wx, hh * 0.62 + 0.30, d / 2 + 0.02, woodD);
+      place(new THREE.BoxGeometry(0.32, 0.40, 0.05), wx, hh * 0.62 + 0.30, d / 2 + 0.06, pane);
+    }
   }
-  // wall ring with a gate facing the road
+  // plaza
+  const plaza = new THREE.CylinderGeometry(9.2, 9.4, 0.12, 22);
+  gb.add(plaza, new THREE.Matrix4().makeTranslation(TOWN.x, TOWN.ground + 0.02, TOWN.z), stone);
+  // gate: two towers, timber lintel, doors, banners
   const gateZ = TOWN.z + 11.5;
   const wallSegs = [
     [TOWN.x - 11.5, TOWN.z + 11.5, 15.0, 0],
@@ -729,24 +754,49 @@ const clouds = [];
     [TOWN.x - 11.5, TOWN.z - 9.0, 6.0, 1],
     [TOWN.x + 11.5, TOWN.z - 9.0, 6.0, 1]
   ];
+  let wi = 0;
   for (const [wx, wz, wl, vertical] of wallSegs){
-    const g = new THREE.BoxGeometry(vertical ? 0.9 : wl, 1.5, vertical ? wl : 0.9);
     const wy = terrainHeight(wx, wz);
-    gb.add(g, new THREE.Matrix4().makeTranslation(wx, wy + 0.6, wz), stone);
+    const hgt = [1.55, 1.15, 1.75, 1.05][wi % 4];
+    gb.add(new THREE.BoxGeometry(vertical ? 1.1 : wl, 0.8, vertical ? wl : 1.1), new THREE.Matrix4().makeTranslation(wx, wy + 0.35, wz), stoneD);
+    gb.add(new THREE.BoxGeometry(vertical ? 0.8 : wl, hgt, vertical ? wl : 0.8), new THREE.Matrix4().makeTranslation(wx, wy + 0.7 + hgt / 2, wz), stone);
+    for (let k = -1; k <= 1; k++){
+      const bx = vertical ? wx : wx + k * wl * 0.3;
+      const bz = vertical ? wz + k * wl * 0.3 : wz;
+      gb.add(new THREE.BoxGeometry(0.7, hgt * 0.85, 0.9), new THREE.Matrix4().makeTranslation(bx + (vertical ? 0.7 : 0), wy + 0.7 + hgt * 0.42, bz + (vertical ? 0 : 0.7)), stoneD);
+    }
+    wi++;
   }
-  for (const gx of [TOWN.x - 4.6, TOWN.x + 4.6]){
+  for (const gx of [TOWN.x - 4.8, TOWN.x + 4.8]){
     const gy = terrainHeight(gx, gateZ);
-    gb.add(new THREE.BoxGeometry(2.0, 4.4, 2.0), new THREE.Matrix4().makeTranslation(gx, gy + 2.0, gateZ), stone);
-    gb.add(new THREE.ConeGeometry(1.6, 1.6, 4), new THREE.Matrix4().makeTranslation(gx, gy + 4.9, gateZ), roofT);
+    gb.add(new THREE.BoxGeometry(2.4, 1.1, 2.4), new THREE.Matrix4().makeTranslation(gx, gy + 0.4, gateZ), stoneD);
+    gb.add(new THREE.BoxGeometry(2.0, 3.4, 2.0), new THREE.Matrix4().makeTranslation(gx, gy + 2.5, gateZ), stone);
+    gb.add(new THREE.ConeGeometry(1.75, 1.7, 4), new THREE.Matrix4().makeTranslation(gx, gy + 5.0, gateZ), roofT2);
   }
   const lintelY = terrainHeight(TOWN.x, gateZ);
-  gb.add(new THREE.BoxGeometry(9.4, 0.9, 1.1), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 3.6, gateZ), stone);
-  // banners on the gate
-  for (const gx of [TOWN.x - 4.6, TOWN.x + 4.6]){
-    const gy = terrainHeight(gx, gateZ);
-    gb.add(new THREE.BoxGeometry(0.08, 1.5, 1.0), new THREE.Matrix4().makeTranslation(gx + 1.05, gy + 3.4, gateZ + 0.1), flag);
+  gb.add(new THREE.BoxGeometry(9.6, 0.85, 1.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 3.7, gateZ), woodD);
+  gb.add(new THREE.BoxGeometry(10.2, 0.3, 1.5), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 4.25, gateZ), roofT2);
+  // gate leaves folded open against the towers, so the way through is clear
+  for (const dx of [-3.3, 3.3]){
+    const lx = TOWN.x + dx;
+    const lz = gateZ + 0.75;
+    gb.add(new THREE.BoxGeometry(2.4, 2.85, 0.13), new THREE.Matrix4().compose(
+      new THREE.Vector3(lx, lintelY + 1.7, lz),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, dx < 0 ? 1.25 : -1.25, 0)),
+      new THREE.Vector3(1, 1, 1)), wood);
+    for (let i = 0; i < 3; i++){
+      gb.add(new THREE.BoxGeometry(2.3, 0.08, 0.16), new THREE.Matrix4().compose(
+        new THREE.Vector3(lx, lintelY + 0.7 + i * 0.85, lz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, dx < 0 ? 1.25 : -1.25, 0)),
+        new THREE.Vector3(1, 1, 1)), woodD);
+    }
   }
-  const town = new THREE.Mesh(gb.build(), propMatSolid);
+  gb.add(new THREE.BoxGeometry(3.4, 0.1, 7.0), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 0.06, gateZ - 1.0), stone);
+  for (const gx of [TOWN.x - 4.8, TOWN.x + 4.8]){
+    const gy = terrainHeight(gx, gateZ);
+    gb.add(new THREE.BoxGeometry(0.09, 1.7, 1.1), new THREE.Matrix4().makeTranslation(gx + 1.15, gy + 3.3, gateZ + 0.15), flag);
+  }
+  const town = new THREE.Mesh(gb.build(), townMat);
   town.castShadow = true; town.receiveShadow = true;
   scene.add(town);
 }
@@ -990,6 +1040,9 @@ const heroGeometry = (() => {
       const hi = new THREE.SphereGeometry(0.0062, 6, 5);
       hi.scale(1.0, 1.0, 0.5); hi.translate(sx * 0.047, 1.645, 0.133);
       pushGeo(hi, EYE_WHITE, B.head);
+      const lid = new THREE.SphereGeometry(0.0335, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.52);
+      lid.scale(1.0, 1.10, 0.44); lid.translate(sx * 0.052, 1.6385, 0.1165);
+      pushGeo(lid, HERO_COLORS.skin, B.head);
       const lash = new THREE.BoxGeometry(0.066, 0.011, 0.014);
       lash.rotateZ(sx * 0.20); lash.translate(sx * 0.053, 1.655, 0.124);
       pushGeo(lash, HERO_COLORS.hair, B.head);
@@ -1116,7 +1169,7 @@ const heroGeometry = (() => {
     const fore = side > 0 ? B.forearmL : B.forearmR;
     const sh = side > 0 ? B.shoulderL : B.shoulderR;
     chain([
-      { p:V(side * 0.178, 1.330, 0), r:[0.050, 0.050], bone:arm },
+      { p:V(side * 0.170, 1.330, 0), r:[0.053, 0.053], bone:arm },
       { p:V(side * 0.190, 1.215, 0), r:[0.046, 0.046], bone:arm },
       { p:V(side * 0.198, 1.100, 0), r:[0.048, 0.048], bone:arm, blendWith:fore, w:0.5 },
       { p:V(side * 0.200, 1.062, 0), r:[0.043, 0.043], bone:fore },
@@ -1125,9 +1178,9 @@ const heroGeometry = (() => {
     ], 9, HERO_COLORS.coat, false, true, (i) => (i >= 3 ? HERO_COLORS.skin : HERO_COLORS.coat));
     // shoulder cap so the sleeve meets the torso cleanly
     {
-      const sg = new THREE.SphereGeometry(0.058, 9, 7);
+      const sg = new THREE.SphereGeometry(0.074, 10, 8);
       sg.scale(1.0, 0.92, 1.0);
-      sg.translate(side * 0.176, 1.332, 0);
+      sg.translate(side * 0.165, 1.331, 0);
       const sp = sg.attributes.position;
       const st = P.length / 3;
       for (let i = 0; i < sp.count; i++){
