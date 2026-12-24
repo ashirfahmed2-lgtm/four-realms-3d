@@ -26,7 +26,8 @@
     text-shadow:0 2px 10px rgba(0,0,0,.8); opacity:0; transition:opacity .5s ease; }
   #arrive.show{ opacity:.95; }
   #arrive span{ display:block; font-size:11px; font-weight:400; color:#dceaf2; opacity:.8; margin-top:3px; }
-  #hint{ position:absolute; inset-inline-start:0; inset-inline-end:0; bottom:calc(env(safe-area-inset-bottom,0px) + 14px);
+  #hint{ position:absolute; inset-inline-start:0; inset-inline-end:0; bottom:calc(env(safe-area-inset-bottom,0px) + 40px);
+    line-height:1.55;
     text-align:center; color:#dceaf2; font-size:12px; opacity:0; transition:opacity .5s ease;
     text-shadow:0 1px 6px rgba(0,0,0,.7); padding:0 16px; }
   #hint.show{ opacity:.82; }
@@ -352,7 +353,7 @@ function slopeAt(x, z){
 const SPAWN = (() => {
   let z = 0;
   while (z < 70 && terrainHeight(0, z) > 0.6) z += 0.25;
-  return { x: 0, z: Math.max(8, z - 5.0) };
+  return { x: 0, z: Math.max(8, z - 1.2) };
 })();
 
 // ---------- terrain mesh ----------
@@ -500,10 +501,14 @@ const waterMat = new THREE.ShaderMaterial({
       col += (ripple - 0.5) * 0.045;
       // foam along the shoreline, breathing in and out
       float wob = n2(vWorld.xz * 0.55 + uTime * 0.12) * 0.35;
-      float shore = smoothstep(1.5 + wob, 0.02, depth);
-      float pulse = 0.5 + 0.5 * sin(uTime * 1.15 - depth * 7.0 + wob * 3.0);
-      float foam = smoothstep(0.34, 0.66, shore * (0.62 + 0.55 * pulse));
-      col = mix(col, uFoam, foam * 0.95);
+      // one narrow breaking line, so the shallows stay water instead of a white wash
+      float surf = 0.42 + 0.07 * sin(uTime * 0.90 + wob * 5.0);
+      float foam = smoothstep(surf + 0.15, surf - 0.06, depth) * (0.74 + 0.22 * n2(vWorld.xz * 1.7 + uTime * 0.5));
+      col = mix(col, uFoam, foam * 0.88);
+      // a thinner line that has already run in over the sand
+      float surf2 = 0.88 + 0.10 * sin(uTime * 0.63 + wob * 3.4 + 1.7);
+      float line2 = smoothstep(0.085, 0.0, abs(depth - surf2));
+      col = mix(col, uFoam, line2 * 0.42);
       // drifting crest lines, cel style
       float wl = sin((vWorld.x * 0.42 + vWorld.z * 0.31) * 1.5 + uTime * 0.85 + ripple * 3.0);
       col = mix(col, vec3(0.78, 0.95, 0.99), smoothstep(0.93, 1.0, wl) * 0.22 * smoothstep(1.0, 3.0, depth));
@@ -577,16 +582,36 @@ function palmGeometry(seed){
   const leafB = new THREE.Color(0x51994a);
   const trunkH = 2.5 + (seed % 3) * 0.28;
   const bend = 0.42 + (seed % 5) * 0.07;
-  const tg = new THREE.CylinderGeometry(0.10, 0.19, trunkH, 6, 6);
+  const tg = new THREE.CylinderGeometry(0.085, 0.155, trunkH, 10, 12);
   tg.translate(0, trunkH / 2, 0);
   const p = tg.attributes.position;
+  const cols = new Float32Array(p.count * 3);
+  const cTmp = new THREE.Color();
   for (let i = 0; i < p.count; i++){
     const y = p.getY(i), t = y / trunkH;
-    p.setX(i, p.getX(i) + bend * t * t);
-    p.setZ(i, p.getZ(i) + Math.sin(t * 2.2 + seed) * 0.06 * t);
+    // root flare: the bottom of the trunk swells where it meets the sand
+    const flare = 1 + 1.30 * Math.pow(Math.max(0, 1 - t / 0.26), 2.0);
+    const r = Math.hypot(p.getX(i), p.getZ(i)) || 1;
+    const kx = p.getX(i) / r, kz = p.getZ(i) / r;
+    const rr = r * flare;
+    p.setX(i, kx * rr + bend * t * t);
+    p.setZ(i, kz * rr + Math.sin(t * 2.2 + seed) * 0.06 * t);
+    // leaf scars: dark rings up the trunk, strongest low down
+    const ring = 0.5 + 0.5 * Math.sin(y * 23.0 + seed * 1.7);
+    const ring2 = 0.5 + 0.5 * Math.sin(y * 7.3 + seed * 0.9 + 1.1);
+    const band = 0.52 + 0.48 * ring * (0.55 + 0.45 * ring2) + 0.18 * t;
+    cTmp.copy(trunkC).multiplyScalar(band);
+    cols[i*3] = cTmp.r; cols[i*3+1] = cTmp.g; cols[i*3+2] = cTmp.b;
   }
   tg.computeVertexNormals();
+  tg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   gb.add(tg, M4.identity(), trunkC);
+  // the flare meets the sand as one smooth swelling, not as points
+  {
+    const skirt = new THREE.CylinderGeometry(0.20, 0.44, 0.30, 12, 1, true);
+    skirt.translate(0, 0.15, 0);
+    gb.add(skirt, M4.identity(), trunkD);
+  }
   const topX = bend, topY = trunkH;
   const frondCount = 7;
   for (let f = 0; f < frondCount; f++){
@@ -694,7 +719,40 @@ const propMatSolid = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap
 const barkTex = makeSurfaceTex('bark', 41);
 const leafTex = makeSurfaceTex('leaf', 53);
 const stoneTex = makeSurfaceTex('rock', 67);
-const trunkMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: barkTex });
+const barkPaint = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#8a6a45'; g.fillRect(0, 0, 128, 256);
+  for (let y = 6; y < 256; y += 9 + Math.random() * 5){
+    const h = 3 + Math.random() * 3;
+    g.strokeStyle = 'rgba(58,40,22,' + (0.45 + Math.random() * 0.3) + ')';
+    g.lineWidth = h;
+    g.beginPath();
+    for (let x = 0; x <= 128; x += 8){
+      const yy = y + Math.sin(x * 0.12 + y) * 1.8;
+      if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+    }
+    g.stroke();
+    g.strokeStyle = 'rgba(196,168,120,0.35)'; g.lineWidth = 1.4;
+    g.beginPath();
+    for (let x = 0; x <= 128; x += 8){
+      const yy = y + h + 1 + Math.sin(x * 0.12 + y) * 1.8;
+      if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+    }
+    g.stroke();
+  }
+  for (let i = 0; i < 60; i++){
+    const x = Math.random() * 128, w = 1 + Math.random() * 2;
+    g.fillStyle = 'rgba(60,42,24,' + (0.06 + Math.random() * 0.12) + ')';
+    g.fillRect(x, 0, w, 256);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const trunkMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: barkPaint });
 const frondMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: leafTex, side:THREE.DoubleSide });
 for (const m of [trunkMat, frondMat]){ m.transparent = true; m.onBeforeCompile = palmMat.onBeforeCompile; }
 const rockMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: stoneTex });
@@ -732,6 +790,10 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
     if (x > -2 && x < 14 && z < 24 && z > -11.5) return false;
     return true;
   });
+  // two palms on the lower beach, planted so their crowns sit in the arrival frame
+  for (const [px, pz, ps, py] of [[-3.0, 19.2, 1.00, 0.9], [-5.9, 22.0, 0.92, 2.7], [-7.6, 20.6, 0.95, 1.2]]){
+    spots.push({ x: px, z: pz, y: terrainHeight(px, pz), fixedScale: ps, fixedYaw: py });
+  }
   const nA = Math.ceil(spots.length / 2), nB = spots.length - nA;
   const trunkA = new THREE.InstancedMesh(palmGeoA.trunk, trunkMat, nA);
   const frondA = new THREE.InstancedMesh(palmGeoA.fronds, frondMat, nA);
@@ -747,12 +809,38 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
   const fadeTrunkB = fadeAttr(palmGeoB.trunk), fadeFrondB = fadeAttr(palmGeoB.fronds);
   trunkA.userData.fadeArr = fadeTrunkA; frondA.userData.fadeArr = fadeFrondA;
   trunkB.userData.fadeArr = fadeTrunkB; frondB.userData.fadeArr = fadeFrondB;
+  // soft contact shadow under each palm, so the base sits in the sand
+  {
+    const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+    const sg = sc.getContext('2d');
+    const grad = sg.createRadialGradient(64, 64, 4, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0,0,0,0.55)');
+    grad.addColorStop(0.45, 'rgba(0,0,0,0.28)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    sg.fillStyle = grad; sg.fillRect(0, 0, 128, 128);
+    const st = new THREE.CanvasTexture(sc);
+    const disc = new THREE.CircleGeometry(1.0, 16);
+    disc.rotateX(-Math.PI / 2);
+    const dm = new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, opacity: 0.85 });
+    const shadowMesh = new THREE.InstancedMesh(disc, dm, spots.length);
+    shadowMesh.renderOrder = 2;
+    spots.forEach((sp, i) => {
+      const scl = sp.fixedScale || 1.0;
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(sp.x + 0.28, sp.y + 0.03, sp.z + 0.20),
+        new THREE.Quaternion(),
+        new THREE.Vector3(0.85 * scl, 1, 0.85 * scl)
+      );
+      shadowMesh.setMatrixAt(i, m);
+    });
+    scene.add(shadowMesh);
+  }
   spots.forEach((s, i) => {
     const useA = i < nA;
     palms.push({
       x: s.x, y: s.y - 0.1, z: s.z,
-      yaw: Math.random() * Math.PI * 2,
-      scale: 0.85 + Math.random() * 0.55,
+      yaw: s.fixedYaw !== undefined ? s.fixedYaw : Math.random() * Math.PI * 2,
+      scale: s.fixedScale || (0.85 + Math.random() * 0.55),
       phase: Math.random() * Math.PI * 2,
       speed: 0.55 + Math.random() * 0.4,
       fade: 1,
@@ -777,12 +865,54 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
   scene.add(im);
 }
 {
-  const spots = scatter(34, (x, z, h) => h > -0.4 && h < 6.2 && !(x > -30 && x < 30 && z > -2 && z < 26));
+  const spots = scatter(34, (x, z, h) => h > -0.4 && h < 6.2 && !(x > -32 && x < 32 && z > -2 && z < 33));
+  // the collapsed jetty: four broken pilings, two fallen beams, deck planks
+  {
+    const pileMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, color:0x6b5334 });
+    const gb2 = new GeoBuilder();
+    const piles = [[-9.7, 18.4, 1.35, 0.16], [-8.5, 19.5, 1.10, -0.22], [-10.5, 19.9, 0.95, 0.30], [-9.1, 20.7, 0.80, -0.12]];
+    for (const [px, pz, hh, tilt] of piles){
+      const gy = terrainHeight(px, pz);
+      const cyl = new THREE.CylinderGeometry(0.085, 0.105, hh, 6, 1);
+      cyl.translate(0, hh / 2 - 0.12, 0);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(px, gy, pz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, px * 0.7, tilt * 0.8)),
+        new THREE.Vector3(1, 1, 1)
+      );
+      gb2.add(cyl, m, new THREE.Color(0x6b5334));
+    }
+    const beams = [[-9.9, 19.2, 2.6, 0.35], [-9.0, 20.0, 2.1, -0.6]];
+    for (const [bx, bz, bl, ba] of beams){
+      const gy = terrainHeight(bx, bz);
+      const box = new THREE.BoxGeometry(bl, 0.13, 0.15);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(bx, gy + 0.14, bz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0.06, ba, 0.10)),
+        new THREE.Vector3(1, 1, 1)
+      );
+      gb2.add(box, m, new THREE.Color(0x7d6240));
+    }
+    for (let k = 0; k < 7; k++){
+      const px = -9.4 + (Math.random() - 0.5) * 3.4, pz = 19.4 + (Math.random() - 0.5) * 3.0;
+      const gy = terrainHeight(px, pz);
+      const box = new THREE.BoxGeometry(0.9 + Math.random() * 0.5, 0.07, 0.22);
+      const m = new THREE.Matrix4().compose(
+        new THREE.Vector3(px, gy + 0.05, pz),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 3.14, 0.02)),
+        new THREE.Vector3(1, 1, 1)
+      );
+      gb2.add(box, m, new THREE.Color(0x8a6d47));
+    }
+    const jm = new THREE.Mesh(gb2.build(), pileMat);
+    jm.castShadow = true; jm.receiveShadow = true;
+    scene.add(jm);
+  }
   const geo = rockGeometry(3);
   const im = new THREE.InstancedMesh(geo, rockMat, spots.length);
   im.castShadow = true; im.receiveShadow = true;
   spots.forEach((s, i) => {
-    const sc = 0.5 + Math.random() * 1.5;
+    const sc = s.fixedScale || (0.5 + Math.random() * 1.5);
     const m = new THREE.Matrix4().compose(
       new THREE.Vector3(s.x, s.y - 0.1, s.z),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 0.4, Math.random() * 6.28, Math.random() * 0.4)),
@@ -1829,7 +1959,7 @@ const hero = {
 };
 hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
 
-const cam = { yaw: 0.90, pitch: 0.60, dist: 4.6, fov: 50 };
+const cam = { yaw: 0.90, pitch: 0.46, dist: 5.6, fov: 50 };
 const camPos = new THREE.Vector3();
 const stagePosV = new THREE.Vector3(), stageAimV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
@@ -2533,9 +2663,17 @@ const BUILDINGS = [
       ],
       greet: 'إنت دخلت. أغلب الناس بيبصّوا على الباب وخلاص.',
       again: 'فاكرك. آخر مرة قلت لي:'
-    }
+    },
+    // what makes the room his: a net on the back wall and a crate by the door.
+    // kind + place + turn, so the next keeper's room is data like this one.
+    props: [
+      { kind: 'net',   at: { dx: 1.62, dz: -3.40 }, y: 1.30, rot: 0.06 },
+      { kind: 'crate', at: { dx: 1.72, dz: -3.02 }, y: 0.00, rot: 0.42 }
+    ]
   }
 ];
+
+const houses = [];
 
 function makeHouse(cfg){
   const HX = cfg.x, HZ = cfg.z;
@@ -2554,6 +2692,20 @@ function makeHouse(cfg){
     if (spread > limit){
       console.warn('house ' + cfg.id + ' refused: ground varies ' + spread.toFixed(2) + ' m across the footprint');
       return null;
+    }
+  }
+  // two buildings whose roof overhangs touch read as broken, so refuse a site too
+  // close to a building that is already standing
+  {
+    const OVc = cfg.overhang === undefined ? 0.21 * W : cfg.overhang;
+    for (const o of houses){
+      const gapX = Math.abs(HX - o.pos.x), gapZ = Math.abs(HZ - o.pos.z);
+      const needX = (W + o.size.w) / 2 + OVc + o.size.ov;
+      const needZ = (D + o.size.d) / 2 + OVc + o.size.ov;
+      if (gapX < needX && gapZ < needZ){
+        console.warn('house ' + cfg.id + ' refused: roof overhangs would touch ' + o.id);
+        return null;
+      }
     }
   }
   // sit the hut on the highest point of its footprint, never on the middle: a hut
@@ -2838,19 +2990,20 @@ function makeHouse(cfg){
   // the walls are one skin of bamboo: line the room with a dark board so the beach
   // does not show through the gaps behind the man
   {
-    const linerMat = new THREE.MeshToonMaterial({ color: 0x4b3624, gradientMap: TOON_RAMP, side: THREE.DoubleSide });
+    const boards = paintBoards(7);
+    const linerMat = new THREE.MeshToonMaterial({ map: boards, gradientMap: TOON_RAMP, side: THREE.DoubleSide });
     const lg = new THREE.PlaneGeometry(1, 1);
     const put = (w, h, x, y, z, ry) => {
       const m = new THREE.Mesh(lg, linerMat);
       m.scale.set(w, h, 1); m.position.set(x, y, z); m.rotation.y = ry;
       scene.add(m);
     };
-    // exactly the room, tucked inside the poles: from outside you see bamboo with
-    // a dark room behind it, never a slab hanging past the corner
+    // tucked inside the poles, and each sheet overlaps its neighbour by 6 cm so the
+    // beach cannot show through a seam at the corners
     const hh = WH - 0.06, ymid = FLOOR + hh / 2;
-    put(W - 0.10, hh, HX, ymid, zB + 0.03, 0);
-    put(D - 0.10, hh, x0 + 0.03, ymid, HZ - D / 2, Math.PI / 2);
-    put(D - 0.10, hh, x1 - 0.03, ymid, HZ - D / 2, Math.PI / 2);
+    put(W + 0.06, hh, HX, ymid, zB + 0.03, 0);
+    put(D + 0.10, hh, x0 + 0.03, ymid, HZ - D / 2, Math.PI / 2);
+    put(D + 0.10, hh, x1 - 0.03, ymid, HZ - D / 2, Math.PI / 2);
   }
   const shellMesh = shell.mesh(poleMatV);
   const woodMesh = wood.mesh(plankMat.clone()); woodMesh.material.color.setHex(0xb9a184);
@@ -3242,6 +3395,130 @@ function makeHouse(cfg){
   }
   window.__makeFigure = makeFigure;
 
+  // ---- the wall behind him is painted, not a flat tone: boards, grain and a beam ----
+  function paintBoards(seed){
+    const W2 = 512, H2 = 512;
+    const cv = document.createElement('canvas'); cv.width = W2; cv.height = H2;
+    const c = cv.getContext('2d');
+    let rnd = seed || 1;
+    const r = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+    c.fillStyle = '#3d2a1b'; c.fillRect(0, 0, W2, H2);
+    const n = 9, bw = W2 / n;
+    for (let i = 0; i < n; i++){
+      const x0 = i * bw, tone = 0.80 + r() * 0.34;
+      c.fillStyle = 'rgb(' + Math.round(86 * tone) + ',' + Math.round(62 * tone) + ',' + Math.round(40 * tone) + ')';
+      c.fillRect(x0 + 1.5, 0, bw - 3, H2);
+      for (let k = 0; k < 7; k++){
+        c.strokeStyle = 'rgba(28,18,10,' + (0.10 + r() * 0.20).toFixed(2) + ')';
+        c.lineWidth = 1 + r() * 1.6;
+        const gx = x0 + 4 + r() * (bw - 8);
+        c.beginPath(); c.moveTo(gx, 0);
+        c.bezierCurveTo(gx + (r() - 0.5) * 9, H2 * 0.33, gx + (r() - 0.5) * 9, H2 * 0.66, gx + (r() - 0.5) * 7, H2);
+        c.stroke();
+      }
+      c.strokeStyle = 'rgba(168,132,90,0.14)'; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(x0 + 1.5, 0); c.lineTo(x0 + 1.5, H2); c.stroke();
+      c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(x0 + bw - 1.5, 0); c.lineTo(x0 + bw - 1.5, H2); c.stroke();
+    }
+    // a beam across the top third, and a repair patch lower left
+    c.fillStyle = '#33220f'; c.fillRect(0, H2 * 0.16, W2, 30);
+    c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(0, H2 * 0.16 + 30); c.lineTo(W2, H2 * 0.16 + 30); c.stroke();
+    c.strokeStyle = 'rgba(180,140,92,0.18)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, H2 * 0.16 + 1); c.lineTo(W2, H2 * 0.16 + 1); c.stroke();
+    c.save(); c.globalAlpha = 0.85; c.fillStyle = '#5a4028';
+    c.fillRect(W2 * 0.06, H2 * 0.60, W2 * 0.20, H2 * 0.30);
+    c.restore();
+    c.strokeStyle = 'rgba(24,16,8,0.55)'; c.lineWidth = 3;
+    c.strokeRect(W2 * 0.06, H2 * 0.60, W2 * 0.20, H2 * 0.30);
+    const t = new THREE.Texture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  // ---- the room's props, built from the record ----
+  const PROP_BUILDERS = {
+    // a fishing net hung on the wall, with corks along its bottom edge
+    net(g){
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 192;
+      const c = cv.getContext('2d');
+      c.strokeStyle = 'rgba(186,170,138,0.95)'; c.lineWidth = 3.4;
+      for (let i = -192; i < 256; i += 21){
+        c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 192, 192); c.stroke();
+        c.beginPath(); c.moveTo(i, 192); c.lineTo(i + 192, 0); c.stroke();
+      }
+      const tex = new THREE.Texture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.88, 1, 1),
+        new THREE.MeshToonMaterial({ map: tex, transparent: true, alphaTest: 0.35,
+          gradientMap: TOON_RAMP, side: THREE.DoubleSide, color: 0xa89a7c }));
+      cloth.position.set(0, 0.02, 0.02);
+      cloth.rotation.x = -0.06;
+      g.add(cloth);
+      // the cork line
+      const corkMat = new THREE.MeshToonMaterial({ color: 0xb08a4e, gradientMap: TOON_RAMP });
+      for (let i = 0; i < 7; i++){
+        const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), corkMat);
+        k.position.set(-0.51 + i * 0.17, -0.44 - Math.sin(i * 0.9) * 0.02, 0.05);
+        g.add(k);
+      }
+      // two ties up to the wall
+      const tieMat = new THREE.MeshToonMaterial({ color: 0x2a2018, gradientMap: TOON_RAMP });
+      for (const tx of [-0.46, 0.46]){
+        const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5), tieMat);
+        tie.position.set(tx, 0.5, 0.0);
+        g.add(tie);
+      }
+    },
+    // a crate, lid on, a slat across each face
+    crate(g){
+      const crateTex = paintBoards(23);
+      crateTex.repeat.set(0.35, 0.22);
+      const wood = new THREE.MeshToonMaterial({ map: crateTex, color: 0xc8a878, gradientMap: TOON_RAMP });
+      const dark = new THREE.MeshToonMaterial({ color: 0x452d16, gradientMap: TOON_RAMP });
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.5, 0.5), wood);
+      box.position.y = 0.25;
+      box.castShadow = true; box.receiveShadow = true;
+      g.add(box);
+      for (const y of [0.06, 0.44]){
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.055, 0.52), dark);
+        slat.position.y = y;
+        g.add(slat);
+      }
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.54), dark);
+      lid.position.y = 0.52;
+      g.add(lid);
+      // a coil of rope: three turns laid on top of each other, plus a loose end
+      const ropeMat = new THREE.MeshToonMaterial({ color: 0xa08a5c, gradientMap: TOON_RAMP });
+      const ropeDark = new THREE.MeshToonMaterial({ color: 0x6f5d3a, gradientMap: TOON_RAMP });
+      for (let i = 0; i < 3; i++){
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.145 - i * 0.012, 0.019, 5, 16), i % 2 ? ropeDark : ropeMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.rotation.z = i * 0.7;
+        ring.position.set(0.01, 0.552 + i * 0.026, 0.0);
+        g.add(ring);
+      }
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.20, 5), ropeMat);
+      tail.position.set(0.13, 0.56, 0.11);
+      tail.rotation.set(1.2, 0.4, 0.5);
+      g.add(tail);
+    }
+  };
+
+  const propGroup = new THREE.Group();
+  scene.add(propGroup);
+  for (const p of (cfg.props || [])){
+    const build = PROP_BUILDERS[p.kind];
+    if (!build) continue;
+    const g = new THREE.Group();
+    g.position.set(HX + p.at.dx, FLOOR + (p.y || 0), HZ + p.at.dz);
+    g.rotation.y = p.rot || 0;
+    build(g);
+    propGroup.add(g);
+  }
+
   let npcRec = null;
   {
     const npc = makeFigure(KEEPER.figure);
@@ -3289,13 +3566,27 @@ function makeHouse(cfg){
   // roof, pulled in it sits in his back. So the room is lit and shot like a stage, from
   // one fixed place, and the follow camera eases in and out of that shot at the threshold.
   const STAGE_POS = { x: DOORX + 0.30, y: FLOOR + 1.58, z: zF - 0.45 };
-  const STAGE_AIM = { x: NPC.x - 0.20, y: FLOOR + 1.20, z: NPC.z + 0.55 };
-  const stage = { pos: STAGE_POS, aim: STAGE_AIM, fov: 62 };
+  const STAGE_AIM = { x: NPC.x - 0.28, y: FLOOR + 1.52, z: NPC.z + 0.55 };
+  const stage = { pos: STAGE_POS, aim: STAGE_AIM, fov: 60 };
 
-  // the lamp: an oil lamp in the far corner, so the room is lit on purpose and the man
-  // reads at three metres instead of being a silhouette against a dark wall
+  // ceiling beams under the roof: the upper part of the frame needs something to be
+  {
+    const beamMat = new THREE.MeshToonMaterial({ color: 0x5c3d22, gradientMap: TOON_RAMP });
+    // kept clear of the doorway: a beam 10 cm from the lens is a bar across the frame
+    for (let i = 0; i < 3; i++){
+      const bz = zF - 1.25 - i * 0.95;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.12, 0.10, 0.12), beamMat);
+      beam.position.set(HX, FLOOR + WH + 0.10, bz);
+      scene.add(beam);
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), beamMat);
+      tie.position.set(HX - 1.35, FLOOR + WH + 0.18, bz);
+      scene.add(tie);
+    }
+  }
+  // the lamp: an oil lamp near the back wall, so it reaches the net and the man
+  // instead of leaving the wall he stands against in the dark
   const lampLight = new THREE.PointLight(0xffc98a, 0, 8.0, 2);
-  lampLight.position.set(HX - 1.35, FLOOR + 1.40, HZ - 1.60);
+  lampLight.position.set(HX + 1.45, FLOOR + 1.42, HZ - 2.25);
   scene.add(lampLight);
   {
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8),
@@ -3316,7 +3607,7 @@ function makeHouse(cfg){
   const record = {
     id: cfg.id, cfg,
     pos: { x: HX, z: HZ }, rot: cfg.rot || 0, door: { x: DOORX, z: zF }, base: BASE, doorY: FLOOR,
-    size: { w: W, d: D, wh: WH, dw: DOORW, dh: DOORH },
+    size: { w: W, d: D, wh: WH, dw: DOORW, dh: DOORH, ov: OV },
     stage, keeper: KEEPER, get npc(){ return npcRec; },
     ground, blocked, inside: insideRoom,
     doorOpen: () => !!state.door, state: () => Object.assign({}, state),
@@ -3356,18 +3647,17 @@ function makeHouse(cfg){
       roofFMesh.visible = fade > 0.03;
     }
   };
+  houses.push(record);
   return record;
 }
 
-const houses = BUILDINGS.map(makeHouse).filter(Boolean);
+BUILDINGS.forEach((c) => makeHouse(c));
 window.__houses = houses;
 // build another house at runtime from a record: this is what placing the second
 // hut in the world will call. Nothing in it knows about the first one.
 window.__spawnHouse = (cfg) => {
   const h = makeHouse(cfg);
-  if (!h) return null;                       // the site was too steep; nothing was placed
-  houses.push(h);
-  return h.id;
+  return h ? h.id : null;                    // null: the site was refused, nothing was placed
 };
 // the camera, the walk loop and the old debug hooks still talk to the first house
 window.__house = houses[0];
@@ -3588,6 +3878,7 @@ window.__game = {
   teleport(x, z){ hero.pos.set(x, terrainHeight(x, z), z); camInit = false; },
   gateDistance(){ return +Math.hypot(hero.pos.x - GATE.x, hero.pos.z - GATE.z).toFixed(1); },
   setInput(x, y){ input.x = x; input.y = y; },
+  terrainHeight, distToPath, slopeAt, palms,
   tick(dt, n){ for (let i = 0; i < (n || 1); i++) update(dt); return +gaitPhase.toFixed(3); },
   setPhase(ph, w){ gaitPhase = ph; idleClock = 0; if (w) Object.assign(weights, w); applyPose(); },
   freezePose(ph, w){ if (w) Object.assign(weights, w); gaitPhase = ph; idleClock = 0; applyPose(); window.__frozen = true; }
@@ -3663,7 +3954,7 @@ window.__spriteTick = () => {
   const uv = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++){
     uv[i*2]     = (pos.getX(i) + 35) / 70;
-    uv[i*2 + 1] = 0.58 - pos.getZ(i) / 70;
+    uv[i*2 + 1] = 0.58 - (pos.getZ(i) - 5.6) / 70;
   }
   terrain.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   terrain.material = painted;
@@ -3699,14 +3990,14 @@ window.__spriteTick = () => {
         '#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = 'varying vec3 vWP;\nuniform sampler2D uDetail;\n' + sh.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\n  vec3 dtl = texture2D(uDetail, vWP.xz * 0.55).rgb;\n  diffuseColor.rgb *= mix(vec3(1.0), dtl * 2.2, 0.72);');
+        '#include <map_fragment>\n  vec3 dtl = texture2D(uDetail, vWP.xz * 0.55).rgb;\n  diffuseColor.rgb *= mix(vec3(1.0), dtl * 2.2, 0.72);\n  float wet = smoothstep(0.78, 0.05, vWP.y);\n  diffuseColor.rgb *= (1.0 - 0.30 * wet);\n  diffuseColor.rgb += vec3(0.0, 0.025, 0.06) * wet;\n  float sub = smoothstep(0.18, -0.55, vWP.y);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.47, 0.42), sub * 0.88);');
     };
     painted.needsUpdate = true;
   }
 
   waterMat.fragmentShader = waterMat.fragmentShader.replace(
     'gl_FragColor = vec4(col, 1.0);',
-    'gl_FragColor = vec4(col, mix(0.22, 1.0, smoothstep(0.45, 3.2, depth)));');
+    'gl_FragColor = vec4(col, mix(0.86, 1.0, smoothstep(0.60, 3.4, depth)));');
   waterMat.transparent = true;
   waterMat.needsUpdate = true;
   sun.intensity = 1.75;
