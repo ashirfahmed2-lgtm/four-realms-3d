@@ -2230,6 +2230,59 @@ window.__spriteTick = () => {
   if (tex && tex !== curTex){ curTex = tex; spriteMat.map = tex; spriteMat.needsUpdate = true; }
   spriteMesh.scale.x = flip ? -1 : 1;
 };
+
+// ---------- painted island as the ground ----------
+{
+  const img = new Image();
+  const paintTex = new THREE.Texture(img);
+  img.onload = () => { paintTex.needsUpdate = true; };
+  img.src = 'island.jpg';
+  paintTex.colorSpace = THREE.SRGBColorSpace;
+  paintTex.wrapS = paintTex.wrapT = THREE.ClampToEdgeWrapping;
+  paintTex.anisotropy = 8;
+  const ramp = (() => {
+    const d = new Uint8Array(3 * 4);
+    [188, 236, 255].forEach((v, i) => { d[i*4] = d[i*4+1] = d[i*4+2] = v; d[i*4+3] = 255; });
+    const t = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+    t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true;
+    return t;
+  })();
+  const painted = new THREE.MeshToonMaterial({ map: paintTex, gradientMap: ramp, color: 0xffffff });
+  const pos = terrain.geometry.attributes.position;
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++){
+    uv[i*2]     = (pos.getX(i) + 35) / 70;
+    uv[i*2 + 1] = 0.58 - pos.getZ(i) / 70;
+  }
+  terrain.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  terrain.material = painted;
+  waterMat.fragmentShader = waterMat.fragmentShader.replace(
+    'gl_FragColor = vec4(col, 1.0);',
+    'gl_FragColor = vec4(col, mix(0.22, 1.0, smoothstep(0.45, 3.2, depth)));');
+  waterMat.transparent = true;
+  waterMat.needsUpdate = true;
+  sun.intensity = 1.75;
+  hemi.intensity = 1.15;
+  rim.intensity = 0.85;
+  spriteMat.color.setHex(0xfff3e4);
+  townMat.color.setHex(0xe6cfa4);
+  rockMat.color.setHex(0xd6c9a8);
+  propMat.color.setHex(0xf2e4c8);
+  propMatSolid.color.setHex(0xdcc79e);
+  trunkMat.color.setHex(0xf0dcc0);
+  const road = scene.children.find(o => o.isMesh && o.material === propMatSolid);
+  if (road){
+    const uv2 = new THREE.BufferAttribute(new Float32Array(road.geometry.attributes.position.count * 2), 2);
+    const rp = road.geometry.attributes.position;
+    for (let i = 0; i < rp.count; i++){
+      uv2.array[i*2]     = (rp.getX(i) + 35) / 70;
+      uv2.array[i*2 + 1] = 0.58 - rp.getZ(i) / 70;
+    }
+    road.geometry.setAttribute('uv', uv2);
+    road.visible = false; // the painting already carries its own paths
+  }
+
+}
 </script>
 </body>
 </html>
