@@ -713,7 +713,12 @@ const palms = [];
 const palmMeshList = [];
 const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
 {
-  const spots = scatter(30, (x, z, h) => h > 0.9 && h < 5.2 && slopeAt(x, z) < 0.62 && Math.hypot(x, z) > 8);
+  const spots = scatter(30, (x, z, h) => {
+    if (!(h > 0.9 && h < 5.2 && slopeAt(x, z) < 0.62 && Math.hypot(x, z) > 8)) return false;
+    if (distToPath(x, z) < 9) return false;
+    if (x > -2 && x < 14 && z < 24 && z > -11.5) return false;
+    return true;
+  });
   const nA = Math.ceil(spots.length / 2), nB = spots.length - nA;
   const trunkA = new THREE.InstancedMesh(palmGeoA.trunk, trunkMat, nA);
   const frondA = new THREE.InstancedMesh(palmGeoA.fronds, frondMat, nA);
@@ -985,7 +990,7 @@ const townBlocks = [];
     }
     hi++;
   }
-  gS.add(new THREE.CylinderGeometry(8.4, 8.6, 0.12, 22), new THREE.Matrix4().makeTranslation(TOWN.x, TOWN.ground + 0.02, TOWN.z), stoneA);
+  gS.add(new THREE.CylinderGeometry(8.4, 8.6, 4.2, 22), new THREE.Matrix4().makeTranslation(TOWN.x, TOWN.ground + 0.02 - 2.1, TOWN.z), stoneA);
   const gateZ = TOWN.z + 11.5;
   const wallSegs = [
     [TOWN.x - 11.5, TOWN.z + 11.5, 15.0, 0],
@@ -1012,15 +1017,15 @@ const townBlocks = [];
   for (const gx of [TOWN.x - 4.8, TOWN.x + 4.8]){
     const gy = terrainHeight(gx, gateZ);
     gS.add(new THREE.BoxGeometry(2.4, 1.1, 2.4), new THREE.Matrix4().makeTranslation(gx, gy + 0.4, gateZ), stoneB);
-    gP.add(new THREE.BoxGeometry(2.0, 3.4, 2.0), new THREE.Matrix4().makeTranslation(gx, gy + 2.5, gateZ), stoneA);
+    gP.add(new THREE.BoxGeometry(2.0, 4.1, 2.0), new THREE.Matrix4().makeTranslation(gx, gy + 2.85, gateZ), stoneA);
     gH.add(new THREE.ConeGeometry(1.9, 1.85, 4), new THREE.Matrix4().compose(
-      new THREE.Vector3(gx, gy + 5.1, gateZ),
+      new THREE.Vector3(gx, gy + 5.75, gateZ),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0)),
       ONE), thatchA);
   }
   const lintelY = terrainHeight(TOWN.x, gateZ);
-  gT.add(new THREE.BoxGeometry(9.6, 0.85, 1.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 3.7, gateZ), timberB);
-  gH.add(new THREE.BoxGeometry(10.4, 0.3, 1.7), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 4.3, gateZ), thatchB);
+  gT.add(new THREE.BoxGeometry(9.6, 0.85, 1.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 4.45, gateZ), timberB);
+  gH.add(new THREE.BoxGeometry(10.4, 0.3, 1.7), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 5.05, gateZ), thatchB);
   for (const dx of [-3.3, 3.3]){
     const lx = TOWN.x + dx;
     const lz = gateZ + 0.75;
@@ -1030,7 +1035,7 @@ const townBlocks = [];
       gT.add(new THREE.BoxGeometry(2.3, 0.08, 0.16), new THREE.Matrix4().compose(new THREE.Vector3(lx, lintelY + 0.7 + i * 0.85, lz), lq, ONE), timberB);
     }
   }
-  gS.add(new THREE.BoxGeometry(3.0, 0.12, 4.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 0.05, gateZ - 0.6), stoneB);
+  gS.add(new THREE.BoxGeometry(3.0, 2.6, 4.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 0.05 - 1.3, gateZ - 0.6), stoneB);
   for (const gx of [TOWN.x - 4.8, TOWN.x + 4.8]){
     const gy = terrainHeight(gx, gateZ);
     gW.add(new THREE.BoxGeometry(0.09, 1.7, 1.1), new THREE.Matrix4().makeTranslation(gx + 1.15, gy + 3.3, gateZ + 0.15), C(0x1f8a84));
@@ -1808,7 +1813,7 @@ const hero = {
 };
 hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
 
-const cam = { yaw: Math.PI * 0.5 + 0.34, pitch: 0.30, dist: 6.4, fov: 50 };
+const cam = { yaw: Math.PI * 0.5 + 0.34, pitch: 0.30, dist: 4.6, fov: 50 };
 const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 let camInit = false;
@@ -1866,7 +1871,7 @@ function onMove(e){
     const dx = e.clientX - camLast.x, dy = e.clientY - camLast.y;
     camLast = { x:e.clientX, y:e.clientY };
     cam.yaw -= dx * 0.0055;
-    cam.pitch = Math.min(0.72, Math.max(0.06, cam.pitch + dy * 0.0038));
+    cam.pitch = Math.min(0.78, Math.max(0.15, cam.pitch + dy * 0.0038));
   }
 }
 function onUp(e){
@@ -1961,10 +1966,14 @@ function update(dt){
     const lim = 1.15;
     if (Math.abs(d) > lim) cam.yaw = ideal + Math.sign(d) * lim;
   }
+  {
+    const gd0 = Math.hypot(hero.pos.x - GATE.x, hero.pos.z - GATE.z);
+    if (gd0 < 16) cam.pitch = Math.max(cam.pitch, 0.30 + (16 - gd0) / 16 * 0.10);
+  }
   const lookAhead = Math.min(hero.moveSpeed * 0.34, 1.6);
   const desired = tmpV.set(
     hero.pos.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist,
-    hero.pos.y + 1.15 + Math.sin(cam.pitch) * cam.dist,
+    hero.pos.y + 1.35 + Math.sin(cam.pitch) * cam.dist,
     hero.pos.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist
   );
   // camera collision: pull in when the ground or a palm is between the hero and the camera
@@ -2007,11 +2016,14 @@ function update(dt){
       }
     }
     if (allow < full) desired.set(hx + dx * allow, hy + dy * allow, hz + dz * allow);
-    const gy2 = terrainHeight(desired.x, desired.z) + 0.9;
+    // approaching the gate: lift the camera so the lintel and the ground do not fill the frame
+    const gd = Math.hypot(hero.pos.x - GATE.x, hero.pos.z - GATE.z);
+    if (gd < 16) desired.y += ((16 - gd) / 16) * 0.8;
+    const gy2 = terrainHeight(desired.x, desired.z) + 1.15;
     if (desired.y < gy2) desired.y = gy2;
   }
   // when the ground lifts the camera, aim higher so the hero stays in frame
-  const aimLift = Math.max(0, camPos.y - (hero.pos.y + 2.4)) * 0.55;
+  const aimLift = Math.min(0.55, Math.max(0, camPos.y - (hero.pos.y + 2.4)) * 0.5);
   const targetPoint = tmpS.set(
     hero.pos.x + hero.velDir.x * lookAhead,
     hero.pos.y + 1.22 + aimLift,
@@ -2429,22 +2441,34 @@ window.__spriteTick = () => {
 
 }
 
-// hide palms the camera is standing inside (guaranteed, no shader needed)
+// hide any prop the camera is standing inside: palms, grass, bushes, rocks
 {
   const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  const saved = new Map();
+  const inst = [];
+  scene.traverse(o => { if (o.isInstancedMesh) inst.push(o); });
   scene.onBeforeRender = () => {
     const c = camera.position;
-    for (const p of palms){
-      const dHor = Math.hypot(p.x - c.x, p.z - c.z);
-      const dCrown = Math.hypot(p.x - c.x, (p.y + 1.5 * p.scale) - c.y, p.z - c.z);
-      if (dHor > 6.0 && dCrown > 4.2) continue;
-      for (const mesh of [p.trunkMesh, p.frondMesh]){
-        mesh.getMatrixAt(p.idx, m4);
-        m4.decompose(v, q, sc);
-        sc.setScalar(0.0001);
-        m4.compose(v, q, sc);
-        mesh.setMatrixAt(p.idx, m4);
-        mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of inst){
+      let sm = saved.get(mesh);
+      if (!sm){ sm = new Map(); saved.set(mesh, sm); }
+      for (let i = 0; i < mesh.count; i++){
+        mesh.getMatrixAt(i, m4);
+        v.setFromMatrixPosition(m4);
+        const near = Math.hypot(v.x - c.x, v.z - c.z) < 4.4;
+        const isSaved = sm.has(i);
+        if (near && !isSaved){
+          sm.set(i, m4.clone());
+          m4.decompose(v, q, sc);
+          sc.setScalar(0.0001);
+          m4.compose(v, q, sc);
+          mesh.setMatrixAt(i, m4);
+          mesh.instanceMatrix.needsUpdate = true;
+        } else if (!near && isSaved){
+          mesh.setMatrixAt(i, sm.get(i));
+          mesh.instanceMatrix.needsUpdate = true;
+          sm.delete(i);
+        }
       }
     }
   };
