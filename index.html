@@ -624,6 +624,21 @@ function distToPath(x, z){
 function nearTown(x, z){ return Math.hypot(x - TOWN.x, z - TOWN.z) < 15; }
 
 const propMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, side:THREE.DoubleSide });
+// palms can fade out when they stand between the camera and the hero
+const palmMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, side:THREE.DoubleSide, transparent:true });
+palmMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = 'attribute float aFade;\nvarying float vFade;\n' + sh.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\n  vFade = aFade;');
+  sh.fragmentShader = 'varying float vFade;\n' + sh.fragmentShader.replace(
+    '#include <dithering_fragment>',
+    '#include <dithering_fragment>\n  if (vFade < 0.985) { if (vFade < 0.05) discard; gl_FragColor.a *= vFade; }');
+};
+const FADE_MAX = 64;
+function fadeAttr(geo){
+  const arr = new Float32Array(FADE_MAX).fill(1);
+  geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(arr, 1));
+  return arr;
+}
 const townMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map:detailTexture(4) });
 const propMatSolid = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP });
 
@@ -650,11 +665,15 @@ function scatter(count, test, seedBase){
 }
 
 const palms = [];
+const palmMeshList = [];
 const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
 {
   const spots = scatter(30, (x, z, h) => h > 0.9 && h < 5.2 && slopeAt(x, z) < 0.62 && Math.hypot(x, z) > 8);
-  const meshA = new THREE.InstancedMesh(palmGeoA, propMat, Math.ceil(spots.length / 2));
-  const meshB = new THREE.InstancedMesh(palmGeoB, propMat, Math.floor(spots.length / 2));
+  const meshA = new THREE.InstancedMesh(palmGeoA, palmMat, Math.ceil(spots.length / 2));
+  const meshB = new THREE.InstancedMesh(palmGeoB, palmMat, Math.floor(spots.length / 2));
+  meshA.userData.fadeArr = fadeAttr(palmGeoA);
+  meshB.userData.fadeArr = fadeAttr(palmGeoB);
+  palmMeshList.push(meshA, meshB);
   meshA.castShadow = meshB.castShadow = true;
   meshA.receiveShadow = meshB.receiveShadow = true;
   let ai = 0, bi = 0;
@@ -664,7 +683,8 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
       yaw: Math.random() * Math.PI * 2,
       scale: 0.85 + Math.random() * 0.55,
       phase: Math.random() * Math.PI * 2,
-      speed: 0.55 + Math.random() * 0.4
+      speed: 0.55 + Math.random() * 0.4,
+      fade: 1
     };
     if (ai + bi >= spots.length) break;
     if (ai <= bi && ai < meshA.count){ palms.push({ ...inst, mesh: meshA, idx: ai }); ai++; }
@@ -1868,6 +1888,30 @@ function update(dt){
     p.mesh.setMatrixAt(p.idx, tmpM);
   }
   if (palms.length){ palms[0].mesh.instanceMatrix.needsUpdate = true; if (palms[palms.length-1].mesh !== palms[0].mesh) palms[palms.length-1].mesh.instanceMatrix.needsUpdate = true; }
+  // fade palms that stand between the camera and the hero
+  {
+    const camP = camera.position;
+    const heroY = hero.pos.y + 1.05;
+    let sx = hero.pos.x - camP.x, sy = heroY - camP.y, sz = hero.pos.z - camP.z;
+    const segLen = Math.hypot(sx, sy, sz) || 1;
+    sx /= segLen; sy /= segLen; sz /= segLen;
+    let dirty = false;
+    for (const p of palms){
+      const py = p.y + 1.5 * p.scale;
+      const tx = p.x - camP.x, ty = py - camP.y, tz = p.z - camP.z;
+      const t = tx * sx + ty * sy + tz * sz;
+      let target = 1;
+      if (t > 0.5 && t < segLen - 0.6){
+        const px = tx - sx * t, py2 = ty - sy * t, pz = tz - sz * t;
+        const perp = Math.hypot(px, py2, pz);
+        if (perp < 1.45) target = 0.16;
+      }
+      p.fade += (target - p.fade) * Math.min(1, dt * 9);
+      const arr = p.mesh.userData.fadeArr;
+      if (arr && arr[p.idx] !== p.fade){ arr[p.idx] = p.fade; dirty = true; }
+    }
+    if (dirty) for (const m of palmMeshList) if (m.geometry.attributes.aFade) m.geometry.attributes.aFade.needsUpdate = true;
+  }
   boat.position.y = 0.15 + Math.sin(t * 0.9) * 0.07;
   boat.rotation.z = Math.sin(t * 0.75) * 0.025;
   boat.rotation.y = 0.7 + Math.sin(t * 0.35) * 0.03;
