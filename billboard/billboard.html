@@ -909,7 +909,7 @@ const townBlocks = [];
   ];
   let hi = 0;
   for (const [dx, dz, w, hh, d, rot, kind] of houses){
-    townBlocks.push({ x: TOWN.x + dx, z: TOWN.z + dz, r: Math.max(w, d) * 0.78 });
+    townBlocks.push({ x: TOWN.x + dx, z: TOWN.z + dz, r: Math.max(w, d) * 0.72, h: hh * 1.55 + 0.6 });
     const x = TOWN.x + dx, z = TOWN.z + dz, y = terrainHeight(x, z);
     const rotQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0));
     const put = (gb, geo, lx, ly, lz, col, lq) => {
@@ -1077,6 +1077,7 @@ const townBlocks = [];
     gb.tri(b.l, b.r, a.r, c);
   }
   const road = new THREE.Mesh(gb.build(), propMatSolid);
+  road.name = 'road';
   road.receiveShadow = true;
   scene.add(road);
 }
@@ -1985,17 +1986,25 @@ function update(dt){
       const perp = Math.hypot(rx - dx * t, rz - dz * t);
       if (perp < 2.2) allow = Math.max(1.7, t - 0.9);
     }
-    // never let the camera sit inside a house
-    for (const bl of townBlocks){
-      const dcx = desired.x - bl.x, dcz = desired.z - bl.z;
-      if (Math.hypot(dcx, dcz) > bl.r + 0.7) continue;
-      const rx = bl.x - hx, rz = bl.z - hz;
-      const t = rx * dx + rz * dz;
-      if (t < 0.5) continue;
-      const perp2 = Math.hypot(rx - dx * t, rz - dz * t);
-      const back = Math.sqrt(Math.max(0, (bl.r + 0.7) * (bl.r + 0.7) - perp2 * perp2));
-      const entry = t - back;
-      if (entry < allow) allow = Math.max(3.2, entry - 0.2);
+    // keep the camera out of the houses: stop it at the wall, and lift it over the roof
+    for (let i = 1; i <= 14; i++){
+      const s = (i / 14) * full;
+      const px = hx + dx * s, pz = hz + dz * s;
+      let hit = false;
+      for (const bl of townBlocks){
+        if (Math.hypot(px - bl.x, pz - bl.z) < bl.r + 0.6){ hit = true; break; }
+      }
+      if (hit){ allow = Math.max(2.2, s - 0.4); break; }
+    }
+    {
+      const fx = hx + dx * allow, fz = hz + dz * allow;
+      for (const bl of townBlocks){
+        if (Math.hypot(fx - bl.x, fz - bl.z) < bl.r + 0.6){
+          const roofY = terrainHeight(bl.x, bl.z) + bl.h + 0.3;
+          if (desired.y < roofY) desired.y = roofY;
+          break;
+        }
+      }
     }
     if (allow < full) desired.set(hx + dx * allow, hy + dy * allow, hz + dz * allow);
     const gy2 = terrainHeight(desired.x, desired.z) + 0.9;
@@ -2399,7 +2408,7 @@ window.__spriteTick = () => {
   propMat.color.setHex(0xf2e4c8);
   propMatSolid.color.setHex(0xdcc79e);
   trunkMat.color.setHex(0xf0dcc0);
-  const road = scene.children.find(o => o.isMesh && o.material === propMatSolid);
+  const road = scene.getObjectByName('road');
   if (road){
     const uv2 = new THREE.BufferAttribute(new Float32Array(road.geometry.attributes.position.count * 2), 2);
     const rp = road.geometry.attributes.position;
