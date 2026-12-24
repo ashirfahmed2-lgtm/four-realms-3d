@@ -791,7 +791,7 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
     return true;
   });
   // two palms on the lower beach, planted so their crowns sit in the arrival frame
-  for (const [px, pz, ps, py] of [[-3.0, 19.2, 1.00, 0.9], [-5.9, 22.0, 0.92, 2.7], [-7.6, 20.6, 0.95, 1.2]]){
+  for (const [px, pz, ps, py] of [[-3.0, 19.2, 1.00, 0.9], [-7.6, 20.6, 0.95, 1.2]]){
     spots.push({ x: px, z: pz, y: terrainHeight(px, pz), fixedScale: ps, fixedYaw: py });
   }
   const nA = Math.ceil(spots.length / 2), nB = spots.length - nA;
