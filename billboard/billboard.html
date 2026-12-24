@@ -2522,6 +2522,7 @@ const BUILDINGS = [
     id: 'fisher',
     x: -1.0, z: -43.0, w: 4.4, d: 3.6, wh: 1.74,
     doorW: 1.00, doorH: 1.60,
+    rot: 0,                       // in the record now; the builder still faces every door at +z
     keeper: {
       figure: 'fisherman',
       at: { dx: 1.05, dz: -2.75 },          // from the middle of the room: near the back wall
@@ -2539,7 +2540,30 @@ const BUILDINGS = [
 function makeHouse(cfg){
   const HX = cfg.x, HZ = cfg.z;
   const W = cfg.w, D = cfg.d, WH = cfg.wh;
-  const BASE = Math.max(terrainHeight(HX, HZ), townH(HX, HZ));
+  // a building half-sunk in a slope reads as broken, so refuse the site instead:
+  // measure the four corners and the middle, and refuse if it is not level enough
+  {
+    const hs = [
+      terrainHeight(HX - W / 2, HZ + D / 2), terrainHeight(HX + W / 2, HZ + D / 2),
+      terrainHeight(HX - W / 2, HZ - D / 2), terrainHeight(HX + W / 2, HZ - D / 2),
+      terrainHeight(HX, HZ)
+    ];
+    // the sand only: townH is -1e9 outside the town and would look like a cliff
+    const spread = Math.max(...hs) - Math.min(...hs);
+    const limit = cfg.maxSlope === undefined ? 0.30 : cfg.maxSlope;
+    if (spread > limit){
+      console.warn('house ' + cfg.id + ' refused: ground varies ' + spread.toFixed(2) + ' m across the footprint');
+      return null;
+    }
+  }
+  // sit the hut on the highest point of its footprint, never on the middle: a hut
+  // that takes its height from the centre sinks into the sand on the uphill side
+  const FOOT = [
+    terrainHeight(HX - W / 2, HZ + D / 2), terrainHeight(HX + W / 2, HZ + D / 2),
+    terrainHeight(HX - W / 2, HZ - D / 2), terrainHeight(HX + W / 2, HZ - D / 2),
+    terrainHeight(HX, HZ), townH(HX, HZ)
+  ];
+  const BASE = Math.max(...FOOT);
   const FLOOR = BASE + 0.20;
   const DOORW = cfg.doorW, DOORH = cfg.doorH;
   const DOORX = HX;
@@ -2730,7 +2754,11 @@ function makeHouse(cfg){
   }
 
   // roof: two thatch slopes
-  const OV = 0.92, eaveY = FLOOR + WH - 0.06, ridgeY = FLOOR + WH + 0.98, ridgeZ = HZ - D / 2;
+  // the roof is part of the record too: a wider hut gets a wider overhang and a
+  // steeper ridge, so a bigger footprint does not come out looking like a flat plate
+  const OV = cfg.overhang === undefined ? 0.21 * W : cfg.overhang;
+  const RISE = cfg.ridgeRise === undefined ? 0.27 * D : cfg.ridgeRise;
+  const eaveY = FLOOR + WH - 0.06, ridgeY = FLOOR + WH + RISE, ridgeZ = HZ - D / 2;
   const roofF = Q(), roofB = Q();
   roofF.quad([x0 - OV, eaveY, zF + OV], [x1 + OV, eaveY, zF + OV], [x1 + OV, ridgeY, ridgeZ], [x0 - OV, ridgeY, ridgeZ], 0, 0, 1.05, 0.82, 0.60, 0.96);
   roofB.quad([x1 + OV, eaveY, zB - OV], [x0 - OV, eaveY, zB - OV], [x0 - OV, ridgeY, ridgeZ], [x1 + OV, ridgeY, ridgeZ], 0, 0, 1.05, 0.82, 0.68, 0.96);
@@ -3287,7 +3315,7 @@ function makeHouse(cfg){
   let fade = 1;
   const record = {
     id: cfg.id, cfg,
-    pos: { x: HX, z: HZ }, door: { x: DOORX, z: zF }, base: BASE, doorY: FLOOR,
+    pos: { x: HX, z: HZ }, rot: cfg.rot || 0, door: { x: DOORX, z: zF }, base: BASE, doorY: FLOOR,
     size: { w: W, d: D, wh: WH, dw: DOORW, dh: DOORH },
     stage, keeper: KEEPER, get npc(){ return npcRec; },
     ground, blocked, inside: insideRoom,
@@ -3331,12 +3359,13 @@ function makeHouse(cfg){
   return record;
 }
 
-const houses = BUILDINGS.map(makeHouse);
+const houses = BUILDINGS.map(makeHouse).filter(Boolean);
 window.__houses = houses;
 // build another house at runtime from a record: this is what placing the second
 // hut in the world will call. Nothing in it knows about the first one.
 window.__spawnHouse = (cfg) => {
   const h = makeHouse(cfg);
+  if (!h) return null;                       // the site was too steep; nothing was placed
   houses.push(h);
   return h.id;
 };
