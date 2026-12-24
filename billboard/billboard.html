@@ -683,6 +683,7 @@ const leafTex = makeSurfaceTex('leaf', 53);
 const stoneTex = makeSurfaceTex('rock', 67);
 const trunkMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: barkTex });
 const frondMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: leafTex, side:THREE.DoubleSide });
+for (const m of [trunkMat, frondMat]){ m.transparent = true; m.onBeforeCompile = palmMat.onBeforeCompile; }
 const rockMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: stoneTex });
 const bushMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: leafTex, side:THREE.DoubleSide });
 
@@ -881,14 +882,19 @@ const clouds = [];
 }
 
 // ---------- the settlement ----------
+const townBlocks = [];
 {
-  const gb = new GeoBuilder();
-  const plaster = new THREE.Color(0xe9dab9), plaster2 = new THREE.Color(0xdcc9a2);
-  const wood = new THREE.Color(0x7d5b3d), woodD = new THREE.Color(0x543c26);
-  const roofT = new THREE.Color(0xb1482f), roofT2 = new THREE.Color(0x933926);
-  const roofS = new THREE.Color(0xc9a25a);
-  const stone = new THREE.Color(0xa8a091), stoneD = new THREE.Color(0x827b6e);
-  const pane = new THREE.Color(0x24242c), flag = new THREE.Color(0x1f8a84);
+  const plasterMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: makeSurfaceTex('sand', 31), color: 0xffe6bc });
+  const timberMat  = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: barkTex });
+  const thatchMat  = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: makeSurfaceTex('grass', 29) });
+  const stoneMat   = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: stoneTex });
+  const gP = new GeoBuilder(), gT = new GeoBuilder(), gH = new GeoBuilder(), gS = new GeoBuilder(), gW = new GeoBuilder();
+  const C = (h) => new THREE.Color(h);
+  const plasterA = C(0xe6c795), plasterB = C(0xd9b982), plasterC = C(0xefd6a8);
+  const timberA = C(0x6b4a30), timberB = C(0x543a24), timberC = C(0x7d5a38);
+  const thatchA = C(0xc8a058), thatchB = C(0xb28c48), thatchC = C(0xd8b46c);
+  const stoneA = C(0xa9a293), stoneB = C(0x8b8577);
+  const ONE = new THREE.Vector3(1, 1, 1);
   const houses = [
     [-7, 3.5, 3.4, 2.8, 3.0, 0.2, 0],
     [ 5, 4.5, 3.0, 2.6, 3.2, -0.35, 1],
@@ -901,40 +907,85 @@ const clouds = [];
     [ 1.5, -9.0, 3.2, 2.6, 2.9, -0.1, 1],
     [-1.5, -0.5, 2.6, 2.2, 2.6, 0.25, 0]
   ];
+  let hi = 0;
   for (const [dx, dz, w, hh, d, rot, kind] of houses){
-    const x = TOWN.x + dx, z = TOWN.z + dz;
-    const y = terrainHeight(x, z);
+    townBlocks.push({ x: TOWN.x + dx, z: TOWN.z + dz, r: Math.max(w, d) * 0.78 });
+    const x = TOWN.x + dx, z = TOWN.z + dz, y = terrainHeight(x, z);
     const rotQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0));
-    const place = (geo, lx, ly, lz, col) => {
+    const put = (gb, geo, lx, ly, lz, col, lq) => {
       const v = new THREE.Vector3(lx, 0, lz).applyQuaternion(rotQ);
-      gb.add(geo, new THREE.Matrix4().compose(new THREE.Vector3(x + v.x, y + ly, z + v.z), rotQ, new THREE.Vector3(1, 1, 1)), col);
+      const q = lq ? rotQ.clone().multiply(lq) : rotQ;
+      gb.add(geo, new THREE.Matrix4().compose(new THREE.Vector3(x + v.x, y + ly, z + v.z), q, ONE), col);
     };
-    // stone footing, plaster body, timber corner posts
-    place(new THREE.BoxGeometry(w + 0.22, 0.6, d + 0.22), 0, 0.16, 0, stoneD);
-    place(new THREE.BoxGeometry(w, hh, d), 0, hh / 2 + 0.22, 0, kind ? plaster2 : plaster);
-    for (const cx of [-1, 1]) for (const cz of [-1, 1]){
-      place(new THREE.BoxGeometry(0.14, hh, 0.14), cx * w / 2, hh / 2 + 0.22, cz * d / 2, woodD);
+    const jit = (c, a) => c.clone().offsetHSL(0, 0, (Math.random() - 0.5) * a);
+    const wallCol = jit(hi % 3 === 0 ? plasterA : (hi % 3 === 1 ? plasterB : plasterC), 0.07);
+    put(gS, new THREE.BoxGeometry(w + 0.34, 0.52, d + 0.34), 0, 0.14, 0, stoneB);
+    put(gP, new THREE.BoxGeometry(w, hh, d), 0, hh / 2 + 0.2, 0, wallCol);
+    for (const s of [-1, 1]){
+      put(gT, new THREE.BoxGeometry(w + 0.16, 0.2, 0.2), 0, 0.46, s * (d / 2), timberB);
+      put(gT, new THREE.BoxGeometry(0.2, 0.2, d + 0.16), s * (w / 2), 0.46, 0, timberB);
+      put(gT, new THREE.BoxGeometry(w + 0.22, 0.22, 0.24), 0, hh + 0.16, s * (d / 2), timberB);
+      put(gT, new THREE.BoxGeometry(0.24, 0.22, d + 0.22), s * (w / 2), hh + 0.16, 0, timberB);
     }
-    // eave and roof
-    place(new THREE.BoxGeometry(w + 0.46, 0.1, d + 0.46), 0, hh + 0.24, 0, woodD);
-    const roof = new THREE.ConeGeometry(Math.max(w, d) * 0.80, hh * 0.66, 4);
-    gb.add(roof, new THREE.Matrix4().compose(
-      new THREE.Vector3(x, y + hh + hh * 0.33 + 0.22, z),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot + Math.PI / 4, 0)),
-      new THREE.Vector3(1, 1, 1)), kind ? roofS : roofT);
-    // framed door and window on the road-facing side
-    place(new THREE.BoxGeometry(0.72, 1.24, 0.09), 0, 0.84, d / 2 + 0.02, woodD);
-    place(new THREE.BoxGeometry(0.56, 1.10, 0.06), 0, 0.78, d / 2 + 0.06, wood);
-    place(new THREE.BoxGeometry(0.86, 0.10, 0.34), 0, 0.28, d / 2 + 0.14, stone);
-    for (const wx of [-w * 0.30, w * 0.30]){
-      place(new THREE.BoxGeometry(0.42, 0.50, 0.07), wx, hh * 0.62 + 0.30, d / 2 + 0.02, woodD);
-      place(new THREE.BoxGeometry(0.32, 0.40, 0.05), wx, hh * 0.62 + 0.30, d / 2 + 0.06, pane);
+    for (const cx of [-1, 1]) for (const cz of [-1, 1]) put(gT, new THREE.BoxGeometry(0.18, hh, 0.18), cx * w / 2, hh / 2 + 0.2, cz * d / 2, timberA);
+    for (const s of [-1, 1]){
+      const bq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, s * 0.7));
+      put(gT, new THREE.BoxGeometry(0.13, 1.1, 0.13), s * (w / 2 - 0.6), hh * 0.7, d / 2 + 0.02, timberA, bq);
     }
+    const dw = 0.92, dh = 1.45;
+    put(gT, new THREE.BoxGeometry(dw, dh, 0.1), 0, dh / 2 + 0.46, d / 2 - 0.14, C(0x241a12));
+    for (const s of [-1, 1]) put(gT, new THREE.BoxGeometry(0.12, dh + 0.1, 0.22), s * (dw / 2 + 0.06), dh / 2 + 0.46, d / 2 + 0.02, timberA);
+    put(gT, new THREE.BoxGeometry(dw + 0.34, 0.16, 0.24), 0, dh + 0.5, d / 2 + 0.02, timberA);
+    const leafQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.26, 0));
+    put(gT, new THREE.BoxGeometry(dw - 0.14, dh - 0.06, 0.07), -0.05, dh / 2 + 0.46, d / 2 - 0.08, timberC, leafQ);
+    for (let k = 0; k < 3; k++) put(gT, new THREE.BoxGeometry(dw - 0.22, 0.09, 0.1), -0.05, 0.72 + k * 0.42, d / 2 - 0.05, timberB, leafQ);
+    put(gS, new THREE.BoxGeometry(dw + 0.5, 0.14, 0.5), 0, 0.44, d / 2 + 0.22, stoneA);
+    for (const wx of [-w * 0.29, w * 0.29]){
+      const wy = hh * 0.64 + 0.32, ww = 0.56, wh = 0.6;
+      put(gT, new THREE.BoxGeometry(ww, wh, 0.09), wx, wy, d / 2 - 0.12, C(0x1d1712));
+      for (const s of [-1, 1]) put(gT, new THREE.BoxGeometry(0.09, wh + 0.12, 0.2), wx + s * (ww / 2 + 0.045), wy, d / 2 + 0.02, timberA);
+      put(gT, new THREE.BoxGeometry(ww + 0.18, 0.1, 0.2), wx, wy + wh / 2 + 0.05, d / 2 + 0.02, timberA);
+      put(gT, new THREE.BoxGeometry(ww + 0.18, 0.1, 0.2), wx, wy - wh / 2 - 0.05, d / 2 + 0.02, timberA);
+      put(gT, new THREE.BoxGeometry(ww, 0.05, 0.06), wx, wy, d / 2 - 0.09, timberB);
+      put(gS, new THREE.BoxGeometry(ww + 0.26, 0.09, 0.26), wx, wy - wh / 2 - 0.15, d / 2 + 0.08, stoneA);
+      for (const s of [-1, 1]){
+        const sq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s * 0.95, 0));
+        put(gT, new THREE.BoxGeometry(ww * 0.92, wh * 0.95, 0.06), wx + s * (ww / 2 + 0.08), wy, d / 2 + 0.08, timberC, sq);
+      }
+    }
+    const topY = hh + 0.28;
+    const ridgeH = hh * 0.52 + 0.1;
+    const halfSpan = d / 2 + 0.62;
+    const slabLen = Math.hypot(halfSpan, ridgeH) + 0.12;
+    const ang = Math.atan2(ridgeH, halfSpan);
+    const roofCol = jit(hi % 3 === 0 ? thatchA : (hi % 3 === 1 ? thatchB : thatchC), 0.08);
+    for (const s of [-1, 1]){
+      const rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(s * ang, 0, 0));
+      put(gH, new THREE.BoxGeometry(w + 0.9, 0.16, slabLen), 0, topY + ridgeH / 2 - 0.02, s * halfSpan / 2, roofCol, rq);
+      for (let i = 0; i < 9; i++){
+        const lx = -w / 2 - 0.4 + (i / 8) * (w + 0.8) + (Math.random() - 0.5) * 0.12;
+        const len = 0.32 + Math.random() * 0.28;
+        const fq = new THREE.Quaternion().setFromEuler(new THREE.Euler(s * ang + (Math.random() - 0.5) * 0.28, 0, (Math.random() - 0.5) * 0.3));
+        put(gH, new THREE.BoxGeometry(0.13, len, 0.09), lx, topY + 0.02 - len / 2, s * (halfSpan - 0.02), roofCol, fq);
+      }
+    }
+    put(gH, new THREE.BoxGeometry(w + 1.0, 0.2, 0.42), 0, topY + ridgeH + 0.02, 0, roofCol.clone().offsetHSL(0, 0, 0.05));
+    for (const s of [-1, 1]) put(gT, new THREE.BoxGeometry(0.12, ridgeH, 0.16), s * (w / 2 + 0.42), topY + ridgeH / 2, 0, timberB);
+    if (kind === 1){
+      const lw = 1.5, ld = d * 0.8;
+      for (const s of [-1, 1]) put(gT, new THREE.BoxGeometry(0.14, 1.5, 0.14), -w / 2 - lw, 0.95, s * (ld / 2 - 0.2), timberA);
+      const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.22));
+      put(gH, new THREE.BoxGeometry(lw + 0.5, 0.14, ld + 0.3), -w / 2 - lw / 2 + 0.1, 1.78, 0, roofCol, lq);
+    }
+    for (let b = 0; b < 2; b++){
+      const bx = (b === 0 ? -1 : 1) * (dw / 2 + 0.8), bz = d / 2 + 0.5 + (b === 0 ? 0 : 0.4);
+      const bq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.random() * 2, 0));
+      put(gT, new THREE.CylinderGeometry(0.3, 0.27, 0.66, 10), bx, 0.55, bz, timberC, bq);
+      for (const hy of [0.34, 0.76]) put(gT, new THREE.CylinderGeometry(0.315, 0.315, 0.06, 10), bx, hy, bz, timberB, bq);
+    }
+    hi++;
   }
-  // plaza
-  const plaza = new THREE.CylinderGeometry(8.4, 8.6, 0.12, 22);
-  gb.add(plaza, new THREE.Matrix4().makeTranslation(TOWN.x, TOWN.ground + 0.02, TOWN.z), stone);
-  // gate: two towers, timber lintel, doors, banners
+  gS.add(new THREE.CylinderGeometry(8.4, 8.6, 0.12, 22), new THREE.Matrix4().makeTranslation(TOWN.x, TOWN.ground + 0.02, TOWN.z), stoneA);
   const gateZ = TOWN.z + 11.5;
   const wallSegs = [
     [TOWN.x - 11.5, TOWN.z + 11.5, 15.0, 0],
@@ -946,52 +997,52 @@ const clouds = [];
   for (const [wx, wz, wl, vertical] of wallSegs){
     const wy = terrainHeight(wx, wz);
     const hgt = [1.25, 1.0, 1.35, 0.95][wi % 4];
-    // stone footing, plastered wall face, timber rail along the top
-    gb.add(new THREE.BoxGeometry(vertical ? 1.15 : wl, 0.85, vertical ? wl : 1.15), new THREE.Matrix4().makeTranslation(wx, wy + 0.35, wz), stoneD);
-    gb.add(new THREE.BoxGeometry(vertical ? 0.75 : wl, hgt, vertical ? wl : 0.75), new THREE.Matrix4().makeTranslation(wx, wy + 0.7 + hgt / 2, wz), stone);
-    gb.add(new THREE.BoxGeometry(vertical ? 1.0 : wl, 0.16, vertical ? wl : 1.0), new THREE.Matrix4().makeTranslation(wx, wy + 0.78 + hgt, wz), woodD);
-    // banner poles breaking the line
+    gS.add(new THREE.BoxGeometry(vertical ? 1.15 : wl, 0.85, vertical ? wl : 1.15), new THREE.Matrix4().makeTranslation(wx, wy + 0.35, wz), stoneB);
+    gP.add(new THREE.BoxGeometry(vertical ? 0.75 : wl, hgt, vertical ? wl : 0.75), new THREE.Matrix4().makeTranslation(wx, wy + 0.7 + hgt / 2, wz), stoneA);
+    gT.add(new THREE.BoxGeometry(vertical ? 1.0 : wl, 0.16, vertical ? wl : 1.0), new THREE.Matrix4().makeTranslation(wx, wy + 0.78 + hgt, wz), timberB);
     for (const k of [-0.34, 0.34]){
       const bx = vertical ? wx : wx + k * wl;
       const bz = vertical ? wz + k * wl : wz;
       const by = terrainHeight(bx, bz);
-      gb.add(new THREE.BoxGeometry(0.12, 2.6, 0.12), new THREE.Matrix4().makeTranslation(bx, by + 1.3, bz), woodD);
-      gb.add(new THREE.BoxGeometry(0.09, 1.15, 0.85), new THREE.Matrix4().makeTranslation(bx, by + 2.0, bz + (vertical ? 0.45 : 0) + (vertical ? 0 : 0)), flag);
+      gT.add(new THREE.BoxGeometry(0.12, 2.6, 0.12), new THREE.Matrix4().makeTranslation(bx, by + 1.3, bz), timberB);
+      gW.add(new THREE.BoxGeometry(0.09, 1.15, 0.85), new THREE.Matrix4().makeTranslation(bx, by + 2.0, bz), C(0x1f8a84));
     }
     wi++;
   }
   for (const gx of [TOWN.x - 4.8, TOWN.x + 4.8]){
     const gy = terrainHeight(gx, gateZ);
-    gb.add(new THREE.BoxGeometry(2.4, 1.1, 2.4), new THREE.Matrix4().makeTranslation(gx, gy + 0.4, gateZ), stoneD);
-    gb.add(new THREE.BoxGeometry(2.0, 3.4, 2.0), new THREE.Matrix4().makeTranslation(gx, gy + 2.5, gateZ), stone);
-    gb.add(new THREE.ConeGeometry(1.75, 1.7, 4), new THREE.Matrix4().makeTranslation(gx, gy + 5.0, gateZ), roofT2);
+    gS.add(new THREE.BoxGeometry(2.4, 1.1, 2.4), new THREE.Matrix4().makeTranslation(gx, gy + 0.4, gateZ), stoneB);
+    gP.add(new THREE.BoxGeometry(2.0, 3.4, 2.0), new THREE.Matrix4().makeTranslation(gx, gy + 2.5, gateZ), stoneA);
+    gH.add(new THREE.ConeGeometry(1.9, 1.85, 4), new THREE.Matrix4().compose(
+      new THREE.Vector3(gx, gy + 5.1, gateZ),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI / 4, 0)),
+      ONE), thatchA);
   }
   const lintelY = terrainHeight(TOWN.x, gateZ);
-  gb.add(new THREE.BoxGeometry(9.6, 0.85, 1.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 3.7, gateZ), woodD);
-  gb.add(new THREE.BoxGeometry(10.2, 0.3, 1.5), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 4.25, gateZ), roofT2);
-  // gate leaves folded open against the towers, so the way through is clear
+  gT.add(new THREE.BoxGeometry(9.6, 0.85, 1.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 3.7, gateZ), timberB);
+  gH.add(new THREE.BoxGeometry(10.4, 0.3, 1.7), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 4.3, gateZ), thatchB);
   for (const dx of [-3.3, 3.3]){
     const lx = TOWN.x + dx;
     const lz = gateZ + 0.75;
-    gb.add(new THREE.BoxGeometry(2.4, 2.85, 0.13), new THREE.Matrix4().compose(
-      new THREE.Vector3(lx, lintelY + 1.7, lz),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, dx < 0 ? 1.25 : -1.25, 0)),
-      new THREE.Vector3(1, 1, 1)), wood);
+    const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, dx < 0 ? 1.25 : -1.25, 0));
+    gT.add(new THREE.BoxGeometry(2.4, 2.85, 0.13), new THREE.Matrix4().compose(new THREE.Vector3(lx, lintelY + 1.7, lz), lq, ONE), timberC);
     for (let i = 0; i < 3; i++){
-      gb.add(new THREE.BoxGeometry(2.3, 0.08, 0.16), new THREE.Matrix4().compose(
-        new THREE.Vector3(lx, lintelY + 0.7 + i * 0.85, lz),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, dx < 0 ? 1.25 : -1.25, 0)),
-        new THREE.Vector3(1, 1, 1)), woodD);
+      gT.add(new THREE.BoxGeometry(2.3, 0.08, 0.16), new THREE.Matrix4().compose(new THREE.Vector3(lx, lintelY + 0.7 + i * 0.85, lz), lq, ONE), timberB);
     }
   }
-  gb.add(new THREE.BoxGeometry(3.4, 0.1, 7.0), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 0.06, gateZ - 1.0), stone);
+  gS.add(new THREE.BoxGeometry(3.0, 0.12, 4.2), new THREE.Matrix4().makeTranslation(TOWN.x, lintelY + 0.05, gateZ - 0.6), stoneB);
   for (const gx of [TOWN.x - 4.8, TOWN.x + 4.8]){
     const gy = terrainHeight(gx, gateZ);
-    gb.add(new THREE.BoxGeometry(0.09, 1.7, 1.1), new THREE.Matrix4().makeTranslation(gx + 1.15, gy + 3.3, gateZ + 0.15), flag);
+    gW.add(new THREE.BoxGeometry(0.09, 1.7, 1.1), new THREE.Matrix4().makeTranslation(gx + 1.15, gy + 3.3, gateZ + 0.15), C(0x1f8a84));
   }
-  const town = new THREE.Mesh(gb.build(), townMat);
+  const town = new THREE.Mesh(gP.build(), plasterMat);
   town.castShadow = true; town.receiveShadow = true;
   scene.add(town);
+  for (const [gg, mm] of [[gT, timberMat], [gH, thatchMat], [gS, stoneMat], [gW, propMatSolid]]){
+    const m = new THREE.Mesh(gg.build(), mm);
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+  }
 }
 
 // ---------- the road surface ----------
@@ -1756,7 +1807,7 @@ const hero = {
 };
 hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
 
-const cam = { yaw: Math.PI * 0.5 + 0.34, pitch: 0.255, dist: 6.4, fov: 50 };
+const cam = { yaw: Math.PI * 0.5 + 0.34, pitch: 0.30, dist: 6.4, fov: 50 };
 const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 let camInit = false;
@@ -1814,7 +1865,7 @@ function onMove(e){
     const dx = e.clientX - camLast.x, dy = e.clientY - camLast.y;
     camLast = { x:e.clientX, y:e.clientY };
     cam.yaw -= dx * 0.0055;
-    cam.pitch = Math.min(0.72, Math.max(-0.06, cam.pitch + dy * 0.0038));
+    cam.pitch = Math.min(0.72, Math.max(0.06, cam.pitch + dy * 0.0038));
   }
 }
 function onUp(e){
@@ -1915,8 +1966,41 @@ function update(dt){
     hero.pos.y + 1.15 + Math.sin(cam.pitch) * cam.dist,
     hero.pos.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist
   );
-  const gy = terrainHeight(desired.x, desired.z) + 0.85;
-  if (desired.y < gy) desired.y = gy;
+  // camera collision: pull in when the ground or a palm is between the hero and the camera
+  {
+    const hx = hero.pos.x, hy = hero.pos.y + 1.32, hz = hero.pos.z;
+    let dx = desired.x - hx, dy = desired.y - hy, dz = desired.z - hz;
+    const full = Math.hypot(dx, dy, dz) || 1;
+    dx /= full; dy /= full; dz /= full;
+    let allow = full;
+    for (let i = 1; i <= 14; i++){
+      const s = (i / 14) * full;
+      const px = hx + dx * s, py = hy + dy * s, pz = hz + dz * s;
+      if (py < terrainHeight(px, pz) + 0.75){ allow = Math.max(1.7, s - 0.45); break; }
+    }
+    for (const p of palms){
+      const rx = p.x - hx, rz = p.z - hz;
+      const t = rx * dx + rz * dz;
+      if (t < 1.0 || t > allow) continue;
+      const perp = Math.hypot(rx - dx * t, rz - dz * t);
+      if (perp < 2.2) allow = Math.max(1.7, t - 0.9);
+    }
+    // never let the camera sit inside a house
+    for (const bl of townBlocks){
+      const dcx = desired.x - bl.x, dcz = desired.z - bl.z;
+      if (Math.hypot(dcx, dcz) > bl.r + 0.7) continue;
+      const rx = bl.x - hx, rz = bl.z - hz;
+      const t = rx * dx + rz * dz;
+      if (t < 0.5) continue;
+      const perp2 = Math.hypot(rx - dx * t, rz - dz * t);
+      const back = Math.sqrt(Math.max(0, (bl.r + 0.7) * (bl.r + 0.7) - perp2 * perp2));
+      const entry = t - back;
+      if (entry < allow) allow = Math.max(3.2, entry - 0.2);
+    }
+    if (allow < full) desired.set(hx + dx * allow, hy + dy * allow, hz + dz * allow);
+    const gy2 = terrainHeight(desired.x, desired.z) + 0.9;
+    if (desired.y < gy2) desired.y = gy2;
+  }
   const targetPoint = tmpS.set(
     hero.pos.x + hero.velDir.x * lookAhead,
     hero.pos.y + 1.22,
@@ -1954,6 +2038,14 @@ function update(dt){
     let dirty = false;
     for (const p of palms){
       const py = p.y + 1.5 * p.scale;
+      if (Math.hypot(p.x - camP.x, p.z - camP.z) < 6.0) {
+        p.fade += (0.1 - p.fade) * Math.min(1, dt * 9);
+        for (const mesh of [p.trunkMesh, p.frondMesh]){
+          const arr = mesh.userData.fadeArr;
+          if (arr && arr[p.idx] !== p.fade){ arr[p.idx] = p.fade; dirty = true; }
+        }
+        continue;
+      }
       const tx = p.x - camP.x, ty = py - camP.y, tz = p.z - camP.z;
       const t = tx * sx + ty * sy + tz * sz;
       let target = 1;
@@ -2256,6 +2348,43 @@ window.__spriteTick = () => {
   }
   terrain.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   terrain.material = painted;
+  // ground detail so the painting holds up at close range
+  {
+    const dc = document.createElement('canvas'); dc.width = dc.height = 512;
+    const dg = dc.getContext('2d');
+    dg.fillStyle = '#8a8a8a'; dg.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 5200; i++){
+      const x = Math.random() * 512, y = Math.random() * 512;
+      const v = Math.round(110 + Math.random() * 80);
+      const a = Math.random() * Math.PI;
+      const len = 2 + Math.random() * 9, wd = 0.8 + Math.random() * 1.8;
+      dg.strokeStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.5)';
+      dg.lineWidth = wd;
+      dg.beginPath();
+      dg.moveTo(x, y);
+      dg.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+      dg.stroke();
+    }
+    for (let i = 0; i < 900; i++){
+      const x = Math.random() * 512, y = Math.random() * 512, r = 3 + Math.random() * 14;
+      const v = Math.round(120 + Math.random() * 70);
+      dg.fillStyle = 'rgba(' + v + ',' + v + ',' + v + ',0.25)';
+      dg.beginPath(); dg.arc(x, y, r, 0, 6.2832); dg.fill();
+    }
+    const detTex = new THREE.CanvasTexture(dc);
+    detTex.wrapS = detTex.wrapT = THREE.RepeatWrapping;
+    detTex.anisotropy = 8;
+    painted.onBeforeCompile = (sh) => {
+      sh.uniforms.uDetail = { value: detTex };
+      sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = 'varying vec3 vWP;\nuniform sampler2D uDetail;\n' + sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\n  vec3 dtl = texture2D(uDetail, vWP.xz * 0.55).rgb;\n  diffuseColor.rgb *= mix(vec3(1.0), dtl * 2.2, 0.72);');
+    };
+    painted.needsUpdate = true;
+  }
+
   waterMat.fragmentShader = waterMat.fragmentShader.replace(
     'gl_FragColor = vec4(col, 1.0);',
     'gl_FragColor = vec4(col, mix(0.22, 1.0, smoothstep(0.45, 3.2, depth)));');
@@ -2282,6 +2411,25 @@ window.__spriteTick = () => {
     road.visible = false; // the painting already carries its own paths
   }
 
+}
+
+// hide palms the camera is standing inside (guaranteed, no shader needed)
+{
+  const m4 = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  scene.onBeforeRender = () => {
+    const c = camera.position;
+    for (const p of palms){
+      if (Math.hypot(p.x - c.x, p.z - c.z) > 6.0) continue;
+      for (const mesh of [p.trunkMesh, p.frondMesh]){
+        mesh.getMatrixAt(p.idx, m4);
+        m4.decompose(v, q, sc);
+        sc.setScalar(0.0001);
+        m4.compose(v, q, sc);
+        mesh.setMatrixAt(p.idx, m4);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  };
 }
 </script>
 </body>
