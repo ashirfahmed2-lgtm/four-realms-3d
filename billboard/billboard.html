@@ -2010,9 +2010,11 @@ function update(dt){
     const gy2 = terrainHeight(desired.x, desired.z) + 0.9;
     if (desired.y < gy2) desired.y = gy2;
   }
+  // when the ground lifts the camera, aim higher so the hero stays in frame
+  const aimLift = Math.max(0, camPos.y - (hero.pos.y + 2.4)) * 0.55;
   const targetPoint = tmpS.set(
     hero.pos.x + hero.velDir.x * lookAhead,
-    hero.pos.y + 1.22,
+    hero.pos.y + 1.22 + aimLift,
     hero.pos.z + hero.velDir.z * lookAhead
   );
   if (!camInit){ camPos.copy(desired); camTarget.copy(targetPoint); camInit = true; }
@@ -2318,7 +2320,12 @@ heroRoot.visible = false;
 let curTex = null;
 window.__spriteTick = () => {
   const faceYaw = Math.atan2(camera.position.x - hero.pos.x, camera.position.z - hero.pos.z);
-  spriteMesh.position.set(hero.pos.x, hero.pos.y + SPR_H / 2, hero.pos.z);
+  let gy = hero.pos.y;
+  for (const [ox, oz] of [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3], [0.22, 0.22], [-0.22, -0.22]]){
+    const h2 = terrainHeight(hero.pos.x + ox, hero.pos.z + oz);
+    if (h2 < gy) gy = h2;
+  }
+  spriteMesh.position.set(hero.pos.x, gy + SPR_H / 2 - 0.05, hero.pos.z);
   spriteMesh.rotation.y = faceYaw;
   const camFwd = faceYaw + Math.PI;
   const rel = angDiff(hero.yaw, camFwd);
@@ -2428,7 +2435,9 @@ window.__spriteTick = () => {
   scene.onBeforeRender = () => {
     const c = camera.position;
     for (const p of palms){
-      if (Math.hypot(p.x - c.x, p.z - c.z) > 6.0) continue;
+      const dHor = Math.hypot(p.x - c.x, p.z - c.z);
+      const dCrown = Math.hypot(p.x - c.x, (p.y + 1.5 * p.scale) - c.y, p.z - c.z);
+      if (dHor > 6.0 && dCrown > 4.2) continue;
       for (const mesh of [p.trunkMesh, p.frondMesh]){
         mesh.getMatrixAt(p.idx, m4);
         m4.decompose(v, q, sc);
