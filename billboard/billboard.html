@@ -1817,14 +1817,14 @@ function updateGait(dt, speed, moving){
 // ---------- hero state ----------
 const hero = {
   pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z),
-  yaw: Math.PI * 0.5,
+  yaw: Math.PI + 0.06,
   speed: 0,
   moveSpeed: 0,
   velDir: new THREE.Vector3(1, 0, 0)
 };
 hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
 
-const cam = { yaw: Math.PI * 0.5 + 0.34, pitch: 0.30, dist: 4.6, fov: 50 };
+const cam = { yaw: 0.14, pitch: 0.46, dist: 4.6, fov: 50 };
 const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 let camInit = false;
