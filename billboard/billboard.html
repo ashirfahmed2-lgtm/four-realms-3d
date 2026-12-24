@@ -760,7 +760,7 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
   });
 }
 {
-  const spots = scatter(46, (x, z, h) => h > 1.2 && h < 5.6 && slopeAt(x, z) < 0.8 && !(x > -11 && x < 11 && z > 0 && z < 19));
+  const spots = scatter(46, (x, z, h) => h > 1.2 && h < 5.6 && slopeAt(x, z) < 0.8 && !(x > -30 && x < 30 && z > -2 && z < 26));
   const im = new THREE.InstancedMesh(bushGeometry(), bushMat, spots.length);
   im.castShadow = true; im.receiveShadow = true;
   spots.forEach((s, i) => {
@@ -774,7 +774,7 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
   scene.add(im);
 }
 {
-  const spots = scatter(34, (x, z, h) => h > -0.4 && h < 6.2);
+  const spots = scatter(34, (x, z, h) => h > -0.4 && h < 6.2 && !(x > -30 && x < 30 && z > -2 && z < 26));
   const geo = rockGeometry(3);
   const im = new THREE.InstancedMesh(geo, rockMat, spots.length);
   im.castShadow = true; im.receiveShadow = true;
@@ -1817,14 +1817,14 @@ function updateGait(dt, speed, moving){
 // ---------- hero state ----------
 const hero = {
   pos: new THREE.Vector3(SPAWN.x, 0, SPAWN.z),
-  yaw: Math.PI + 0.06,
+  yaw: Math.PI + 0.90,
   speed: 0,
   moveSpeed: 0,
   velDir: new THREE.Vector3(1, 0, 0)
 };
 hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
 
-const cam = { yaw: 0.14, pitch: 0.46, dist: 4.6, fov: 50 };
+const cam = { yaw: 0.90, pitch: 0.60, dist: 4.6, fov: 50 };
 const camPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 let camInit = false;
@@ -2296,7 +2296,7 @@ const townRamp = (() => {
 
 // ================= painted backland behind the town =================
 {
-  const BL_W = 126, BL_H = 6.9, BL_Z = -64.2;
+  const BL_W = 126, BL_H = 8.2, BL_Z = -64.2;
   const cv = document.createElement('canvas'); cv.width = 2048; cv.height = 640;
   const g = cv.getContext('2d');
   const tex = new THREE.CanvasTexture(cv);
@@ -2332,7 +2332,6 @@ const townRamp = (() => {
       g.drawImage(band, sx, 0, band.width - sx, SRC_H, 0, 0, tw, h);
       g.restore();
     }
-    // cut the skyline at several scales, and give it single leaves, in pixels
     {
       const im = g.getImageData(0, 0, cv.width, cv.height);
       const px = im.data;
@@ -2359,7 +2358,6 @@ const townRamp = (() => {
     g.fillStyle = 'rgba(150,176,188,0.05)';
     g.fillRect(0, 0, cv.width, cv.height);
     g.globalCompositeOperation = 'source-over';
-    g.restore();
     tex.needsUpdate = true;
   };
   img.src = 'town.jpg';
