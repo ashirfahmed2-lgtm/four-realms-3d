@@ -240,7 +240,7 @@ function makeSurfaceTex(kind, seed){
   const tex = new THREE.CanvasTexture(cv);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.NoColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 16;
   tex.needsUpdate = true;
   return tex;
 }
@@ -1596,7 +1596,7 @@ const blobTex = (() => {
   const t = new THREE.CanvasTexture(c);
   return t;
 })();
-const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), new THREE.MeshBasicMaterial({ map:blobTex, transparent:true, depthWrite:false, opacity:0.55 }));
+const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.0), new THREE.MeshBasicMaterial({ map:blobTex, transparent:true, depthWrite:false, opacity:0.55 })); blob.visible = false;
 blob.rotation.x = -Math.PI / 2;
 blob.renderOrder = 2;
 scene.add(blob);
@@ -1882,7 +1882,7 @@ function onMove(e){
     const dx = e.clientX - camLast.x, dy = e.clientY - camLast.y;
     camLast = { x:e.clientX, y:e.clientY };
     cam.yaw -= dx * 0.0055;
-    cam.pitch = Math.min(0.78, Math.max(0.15, cam.pitch + dy * 0.0038));
+    cam.pitch = Math.min(0.78, Math.max(0.30, cam.pitch + dy * 0.0038));
   }
 }
 function onUp(e){
