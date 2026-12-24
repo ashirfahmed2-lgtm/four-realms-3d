@@ -30,6 +30,9 @@
     text-align:center; color:#dceaf2; font-size:12px; opacity:0; transition:opacity .5s ease;
     text-shadow:0 1px 6px rgba(0,0,0,.7); padding:0 16px; }
   #hint.show{ opacity:.82; }
+  #hint .say{ display:block; }
+  #hint .you{ display:block; margin-top:5px; color:#f2dfc0; font-size:12.5px; }
+  #hint .you b{ font-weight:400; opacity:.6; }
   #grade{ position:fixed; inset:0; z-index:4; pointer-events:none;
     background:radial-gradient(120% 85% at 50% 42%, rgba(255,238,200,0) 42%, rgba(38,26,16,.20) 100%); }
   #load{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -2902,17 +2905,32 @@ function bridgeDeckAt(x, z){
   // ---- the man who lives here: he remembers what you said ----
   const NPC = { x: HX + 1.05, z: zB + 0.85 };
   const LINES = [
-    "I'll be back for the tide.",
-    "Keep the door open, I like the light.",
-    "There is a storm coming off the point."
+    "هابقى راجع مع المد.",
+    "سيب الباب مفتوح، أنا بحب النور.",
+    "فيه عاصفة جاية من ناحية الراس."
   ];
   let greeted = false;
-  const say = (text) => {
+  // two lines, so it reads as a conversation and not a paragraph:
+  // what the man says, then what you said back
+  const say = (line, yours) => {
     if (!hintEl) return;
-    hintEl.textContent = text;
+    hintEl.textContent = '';
+    const a = document.createElement('span');
+    a.className = 'say';
+    a.textContent = line;
+    hintEl.appendChild(a);
+    if (yours){
+      const b = document.createElement('span');
+      b.className = 'you';
+      const tag = document.createElement('b');
+      tag.textContent = 'قلت له: ';
+      b.appendChild(tag);
+      b.appendChild(document.createTextNode(yours));
+      hintEl.appendChild(b);
+    }
     hintEl.classList.add('show');
     clearTimeout(window.__sayT);
-    window.__sayT = setTimeout(() => hintEl.classList.remove('show'), 7000);
+    window.__sayT = setTimeout(() => hintEl.classList.remove('show'), 9000);
   };
   // ---- a person: one vertex-coloured mesh plus an ink line, so he sits in the same
   // drawing as the hero. Everything that makes a villager is an option, so the next
@@ -3268,10 +3286,10 @@ function bridgeDeckAt(x, z){
           state.visits = (state.visits || 0) + 1;
           state.said = LINES[(state.visits - 1) % LINES.length];
           save();
-          say('He looks up from the wall. "You came in. Most only look at the door." You tell him: ' + state.said);
+          say('إنت دخلت. أغلب الناس بيبصّوا على الباب وخلاص.', state.said);
         } else {
           state.visits = (state.visits || 0) + 1; save();
-          say('He remembers you. "Last time you said: ' + (state.said || '...') + '"');
+          say('فاكرك. آخر مرة قلت لي:', state.said || '...');
         }
       }
       const want = inside ? 0.06 : 1;
