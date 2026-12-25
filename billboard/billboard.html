@@ -978,6 +978,8 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
       frondMesh: useA ? frondA : frondB
     });
   });
+  window.__solids = window.__solids || [];
+  for (const p of palms) window.__solids.push({ t: 'c', x: p.x, z: p.z, r: 0.34 * (p.scale || 1) });
 }
 {
   const spots = scatter(46, (x, z, h) => h > 0.9 && h < 5.6 && slopeAt(x, z) < 0.8 && !(x > -30 && x < 30 && z > -2 && z < 27));
@@ -1393,6 +1395,10 @@ const townBlocks = [];
   for (const [wx, wz, wl, vertical] of wallSegs){
     const wy = terrainHeight(wx, wz);
     const hgt = [1.25, 1.0, 1.35, 0.95][wi % 4];
+    window.__solids = window.__solids || [];
+    window.__solids.push({ t: 'b',
+      x0: wx - (vertical ? 0.58 : wl / 2), x1: wx + (vertical ? 0.58 : wl / 2),
+      z0: wz - (vertical ? wl / 2 : 0.58), z1: wz + (vertical ? wl / 2 : 0.58) });
     gS.add(new THREE.BoxGeometry(vertical ? 1.15 : wl, 0.85, vertical ? wl : 1.15), new THREE.Matrix4().makeTranslation(wx, wy + 0.35, wz), stoneB);
     gP.add(new THREE.BoxGeometry(vertical ? 0.75 : wl, hgt, vertical ? wl : 0.75), new THREE.Matrix4().makeTranslation(wx, wy + 0.7 + hgt / 2, wz), stoneA);
     gT.add(new THREE.BoxGeometry(vertical ? 1.0 : wl, 0.16, vertical ? wl : 1.0), new THREE.Matrix4().makeTranslation(wx, wy + 0.78 + hgt, wz), timberB);
@@ -2325,13 +2331,7 @@ function update(dt){
   const px = hero.pos.x, pz = hero.pos.z;
   if (moving && hero.speed > 0.01){
     hero.velDir.copy(moveDir);
-    const step = hero.speed * dt;
-    let nx = hero.pos.x + moveDir.x * step;
-    let nz = hero.pos.z + moveDir.z * step;
-    if (window.__houseBlocked && window.__houseBlocked(nx, nz)){ /* wall */ }
-    else if (groundOK(nx, nz)){ hero.pos.x = nx; hero.pos.z = nz; }
-    else if (groundOK(nx, hero.pos.z)){ hero.pos.x = nx; }
-    else if (groundOK(hero.pos.x, nz)){ hero.pos.z = nz; }
+    stepMove(moveDir.x, moveDir.z, hero.speed * dt);
     // face the direction of travel, shortest way round
     const targetYaw = Math.atan2(moveDir.x, moveDir.z);
     let d = targetYaw - hero.yaw;
@@ -3961,6 +3961,34 @@ window.__houseInside = (x, z) => {
   return false;
 };
 
+// the one place a move is allowed or refused. The input loop and the debug hook both go
+// through it, so a test of this function is a test of what he actually experiences.
+function stepMove(mdx, mdz, step){
+  const nx = hero.pos.x + mdx * step;
+  const nz = hero.pos.z + mdz * step;
+  if ((window.__houseBlocked && window.__houseBlocked(nx, nz)) || solidAt(nx, nz)) return false;
+  if (groundOK(nx, nz)){ hero.pos.x = nx; hero.pos.z = nz; return true; }
+  if (groundOK(nx, hero.pos.z)){ hero.pos.x = nx; return true; }
+  if (groundOK(hero.pos.x, nz)){ hero.pos.z = nz; return true; }
+  return false;
+}
+
+// a wall is a wall: the hero's own width is part of the test, so he stops with his shoulder
+// at the stone rather than with his centre on it
+function solidAt(x, z){
+  const R = 0.34;
+  const S = window.__solids;
+  if (!S) return false;
+  for (let i = 0; i < S.length; i++){
+    const s = S[i];
+    if (s.t === 'c'){
+      const dx = x - s.x, dz = z - s.z, rr = s.r + R;
+      if (dx * dx + dz * dz < rr * rr) return true;
+    } else if (x > s.x0 - R && x < s.x1 + R && z > s.z0 - R && z < s.z1 + R) return true;
+  }
+  return false;
+}
+
 // ================= walkable ground =================
 terrainHeight = function(x, z){
   let h = _terrainH(x, z);
@@ -4001,8 +4029,7 @@ terrainHeight = function(x, z){
   const lmat = new THREE.MeshBasicMaterial({ color: 0xfff6e2, alphaMap: ftex, transparent: true, depthWrite: false, opacity: 0.55 });
   const lp = new THREE.InstancedMesh(lgeo, lmat, MAXP);
   lp.count = 0; lp.frustumCulled = false; lp.renderOrder = 1;
-  // the cream rim is not added to the scene: a footprint in sand is a pressed shadow, and a
-  // pale ring around it read as a light quad sitting on the beach.
+  scene.add(lp);
   const _fm = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fqx = new THREE.Quaternion(), _fqy = new THREE.Quaternion();
   const _AX = new THREE.Vector3(1, 0, 0), _AY = new THREE.Vector3(0, 1, 0);
   _fqx.setFromAxisAngle(_AX, -Math.PI / 2);
@@ -4164,6 +4191,16 @@ window.__game = {
   setPhase(ph, w){ gaitPhase = ph; idleClock = 0; if (w) Object.assign(weights, w); applyPose(); },
   freezePose(ph, w){ if (w) Object.assign(weights, w); gaitPhase = ph; idleClock = 0; applyPose(); window.__frozen = true; }
 };
+if (location.search.indexOf('dbgstep') >= 0){
+  window.__game.debugStep = function(dx, dz, dist, n){
+    const L = Math.hypot(dx, dz) || 1;
+    let moved = 0;
+    for (let i = 0; i < n; i++) if (stepMove(dx / L, dz / L, dist / n)) moved++;
+    hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
+    return { x: hero.pos.x, z: hero.pos.z, moved, of: n };
+  };
+  window.__game.solidAt = solidAt;
+}
 
 onResize();
 requestAnimationFrame(frame);
@@ -4474,6 +4511,20 @@ window.__spriteTick = () => {
       if (!/nopath/.test(location.search)) gg.drawImage(deeper, 0, 0);
     }
     paintTex.needsUpdate = true;
+    // the walked track has its speckle pressed out of it, so it gets the same paint with the
+    // grain knocked back - a blur at about a quarter of a metre
+    const rbc = document.createElement('canvas'); rbc.width = rbc.height = PX;
+    const rbg = rbc.getContext('2d');
+    rbg.filter = 'blur(4.6px)';
+    rbg.drawImage(gcv, 0, 0);
+    rbg.filter = 'none';
+    const rtex = new THREE.CanvasTexture(rbc);
+    rtex.colorSpace = THREE.SRGBColorSpace;
+    rtex.flipY = false;
+    rtex.wrapS = rtex.wrapT = THREE.ClampToEdgeWrapping;
+    rtex.anisotropy = 16;
+    window.__ribTex = rtex;
+    if (window.__rib) { window.__rib.material.needsUpdate = true; }
   };
   img.src = 'island.jpg';
   const paintTex = new THREE.CanvasTexture(gcv);
@@ -4570,7 +4621,7 @@ window.__spriteTick = () => {
     // can stop growing where the ground is walked. Drawn from the same PATH and offset half
     // a metre to one side, because people cut one edge of a track and leave the other sharp.
     const routeTex = (() => {
-      const RS2 = 512;
+      const RS2 = 1024;
       const rc = document.createElement('canvas'); rc.width = rc.height = RS2;
       const rx = rc.getContext('2d');
       rx.fillStyle = '#000';
@@ -4583,8 +4634,8 @@ window.__spriteTick = () => {
         const t = (k + 0.5) / NP2;
         const dx = bx - ax, dz = bz - az;
         const L = Math.hypot(dx, dz) || 1;
-        const ox = (dz / L) * 0.5, oz = (-dx / L) * 0.5;
-        rx.lineWidth = ((3.6 - 2.0 * t) * 1.12) / (2 * WH) * RS2;
+        const ox = (dz / L) * 0.22, oz = (-dx / L) * 0.22;
+        rx.lineWidth = ((1.62 - 0.56 * t) * 1.30) / (2 * WH) * RS2;
         rx.beginPath();
         rx.moveTo(toPx(ax + ox), toPx(az + oz));
         rx.lineTo(toPx(bx + ox), toPx(bz + oz));
@@ -4592,13 +4643,14 @@ window.__spriteTick = () => {
       }
       const soft2 = document.createElement('canvas'); soft2.width = soft2.height = RS2;
       const bg = soft2.getContext('2d');
-      bg.filter = 'blur(1.6px)';
+      bg.filter = 'blur(1.0px)';
       bg.drawImage(rc, 0, 0);
       bg.filter = 'none';
       const tex = new THREE.CanvasTexture(soft2);
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
       return tex;
     })();
+    window.__gtex = { det: detTex, grass: grassDet, gmean, route: routeTex };
     painted.onBeforeCompile = (sh) => {
       sh.uniforms.uDetail = { value: detTex };
       sh.uniforms.uGrass = { value: grassDet };
@@ -4611,6 +4663,227 @@ window.__spriteTick = () => {
         '#include <map_fragment>\n  float dl1 = dot(texture2D(uDetail, vec2(vWP.x / 3.42, vWP.z / 2.10)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  float dgate = smoothstep(2.7, 1.5, vWP.y);\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl1, 0.42), dgate);\n  float dl2 = dot(texture2D(uDetail, vec2(vWP.x / 24.0, vWP.z / 14.7)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl2, 0.30), dgate * 0.85);\n  float fgate = smoothstep(1.5, 2.7, vWP.y);\n  float rmk = smoothstep(0.18, 0.62, texture2D(uRoute, (vWP.xz + 100.0) / 200.0).r);\n  float grow = fgate * (1.0 - 0.92 * rmk);\n  vec3 gt1 = texture2D(uGrass, vec2(vWP.x / 2.70, vWP.z / 1.90)).rgb;\n  float gl1 = dot(gt1, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl1, 0.62), grow);\n  vec3 gt2 = texture2D(uGrass, vec2(vWP.x / 18.0, vWP.z / 12.0)).rgb;\n  float gl2 = dot(gt2, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl2, 0.45), grow);\n  diffuseColor.rgb *= mix(vec3(1.0), gt1 / max(0.05, uGrassMean), 0.22 * grow);\n  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.97, 1.00), rmk * 0.40);\n  diffuseColor.rgb *= (1.0 - 0.22 * rmk * (1.0 - vn2(vWP.xz * 1.9 + 11.0)));\n  float g1 = vn2(vWP.xz * 0.21 + 7.3);\n  float g2 = vn2(vWP.xz * 2.6 + 3.1);\n  diffuseColor.rgb *= (0.96 + 0.08 * g1) * (0.97 + 0.06 * g2);\n  float wet = smoothstep(0.78, 0.05, vWP.y);\n  diffuseColor.rgb *= (1.0 - 0.30 * wet);\n  diffuseColor.rgb += vec3(0.0, 0.025, 0.06) * wet;\n  float sub = smoothstep(0.18, -0.55, vWP.y);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.47, 0.42), sub * 0.88);');
     };
     painted.needsUpdate = true;
+  }
+
+  // ---------- the walked beach route, as ground you can see ----------
+  {
+    const rcurve = new THREE.CatmullRomCurve3(PATH.map(([x, z]) => new THREE.Vector3(x, 0, z)));
+    const N = 110, COLS = [-1, -0.82, -0.62, -0.34, 0, 0.34, 0.62, 0.82, 1], NC = COLS.length;
+    const EDGE = [0.0, 0.30, 0.72, 1, 1, 1, 0.72, 0.30, 0.0];
+    // a deeper, narrower trough so its walls actually turn away from the sun, and the berm
+    // just outside it. The outer two columns bring the surface back to the ground: the edge
+    // of the track has to meet the beach with no step and no change of facing.
+    const prof = (u) => {
+      const a = Math.abs(u);
+      if (a < 0.34){ const q = a / 0.34; return -0.105 * (1 - q * q); }
+      if (a < 0.62) return 0.046 * Math.sin(Math.PI * 0.5 * Math.min(1, (a - 0.34) / 0.28));
+      if (a < 0.82) return 0.046 * Math.cos(Math.PI * 0.5 * ((a - 0.62) / 0.20));
+      return 0.0;
+    };
+    // the ground mesh is 118 segments over 200 m and its surface between vertices is the
+    // interpolation of terrainHeight at those vertices, not terrainHeight itself. A ribbon
+    // laid on terrainHeight therefore sinks into the mesh: it has to sit on the mesh.
+    const GS = TERR_SIZE / TERR_SEG, G0 = -TERR_SIZE / 2;
+    const meshH = (x, z) => {
+      const fx = (x - G0) / GS, fz = (z - G0) / GS;
+      const i = Math.floor(fx), j = Math.floor(fz);
+      const tx = fx - i, tz = fz - j;
+      const x0 = G0 + i * GS, z0 = G0 + j * GS, x1 = x0 + GS, z1 = z0 + GS;
+      const h00 = terrainHeight(x0, z0), h10 = terrainHeight(x1, z0);
+      const h01 = terrainHeight(x0, z1), h11 = terrainHeight(x1, z1);
+      // the quad is two triangles, not a bilinear patch: a bilinear sample sits below the
+      // triangle surface along the cell diagonals, and there the ground drew over the ribbon
+      // as a thin dark line. Take the higher of the two triangle planes.
+      const hA = h00 + (h10 - h00) * tx + (h01 - h00) * tz;
+      const hB = h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
+      return Math.max(hA, hB);
+    };
+    const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+    const nz1 = (x) => { const i = Math.floor(x), f = x - i, q = f * f * (3 - 2 * f); return hash(i) * (1 - q) + hash(i + 1) * q; };
+    // a path comes from somewhere and goes to somewhere: the rings run out past the water at
+    // one end and on inland past the last bend at the other, so the band never stops in frame
+    const rings = [];
+    const P0 = rcurve.getPoint(0), T0 = rcurve.getTangent(0).normalize();
+    const P1 = rcurve.getPoint(1), T1 = rcurve.getTangent(1).normalize();
+    for (let k = 5; k >= 1; k--) rings.push({ p: P0.clone().addScaledVector(T0, -2.6 * k), tg: T0, t: 0 });
+    for (let i = 0; i < N; i++){
+      const t = i / (N - 1);
+      rings.push({ p: rcurve.getPoint(t), tg: rcurve.getTangent(t).normalize(), t });
+    }
+    for (let k = 1; k <= 6; k++) rings.push({ p: P1.clone().addScaledVector(T1, 2.8 * k), tg: T1, t: 1 });
+    const rpos = [], ruv = [], rfade = [], ridx = [], rau = [], rat = [];
+    for (let k = 0; k < rings.length; k++){
+      const rg = rings[k], p = rg.p, tg = rg.tg, t = rg.t;
+      const nx = -tg.z, nz = tg.x, L = Math.hypot(nx, nz) || 1;
+      const ax = p.x - tg.x * 1.2, az = p.z - tg.z * 1.2;
+      const bx = p.x + tg.x * 1.2, bz = p.z + tg.z * 1.2;
+      const sl = Math.abs(meshH(bx, bz) - meshH(ax, az)) / 2.4;
+      const wf = (0.80 + 0.48 * (1 - Math.min(1, sl / 0.26))) * (1 + (nz1(k * 0.29 + 2.2) - 0.5) * 0.22);
+      const half = (1.62 - 0.56 * t) * 0.5 * wf;
+      const wob = (nz1(k * 0.37 + 9.1) - 0.5) * 0.62;
+      const h0 = meshH(p.x, p.z);
+      const amp = 1 - Math.min(1, Math.max(0, (h0 - 1.75) / 0.85));
+      const gone = Math.min(1, Math.max(0, (2.55 - h0) / 0.60));
+      for (let c = 0; c < NC; c++){
+        const u = COLS[c], edge = Math.abs(u);
+        // the edge of a walked track crumbles at the scale of a boot, not of a boulder
+        const rag = edge > 0.9
+          ? (nz1(k * 0.55 + c * 3.3) - 0.5) * 0.34 + (nz1(k * 1.75 + c * 11.1) - 0.5) * 0.18
+          : edge > 0.6 ? (nz1(k * 1.31 + c * 5.7) - 0.5) * 0.30 + (nz1(k * 2.6 + c * 17.3) - 0.5) * 0.14
+          : edge > 0.3 ? (nz1(k * 2.2 + c * 7.9) - 0.5) * 0.10 : 0;
+        const along = edge > 0.9 ? (nz1(k * 1.15 + 5.7) - 0.5) * 0.45 : 0;
+        const lat = u * half + wob + Math.sign(u) * rag;
+        const x = p.x + (nx / L) * lat + tg.x * along;
+        const z = p.z + (nz / L) * lat + tg.z * along;
+        // the surface rides a little above the ground toward its middle and meets the ground
+        // exactly at its edge: a trough cut below the ground plane would simply be hidden by
+        // the ground, which is what drew the hard polygon edges across the beach
+        const lift = 0.10 * Math.max(0, 1 - Math.abs(u) / 0.82);
+        // and the surface comes down onto the ground at the very edge: a sheet even a
+        // centimetre above the beach draws a line where its edge cuts the sand
+        const seat = 1;
+        const y = meshH(x, z) + (prof(u) * amp + 0.012 + lift * amp) * seat;
+        rpos.push(x, y, z);
+        ruv.push((x + WH) / (2 * WH), (z + WH) / (2 * WH));
+        rau.push(u); rat.push(t);
+        rfade.push(gone * EDGE[c]);
+      }
+    }
+    for (let i = 0; i < rings.length - 1; i++){
+      for (let c = 0; c < NC - 1; c++){
+        const a = i * NC + c, b = a + 1, d = a + NC, e = d + 1;
+        ridx.push(a, d, b, b, d, e);
+      }
+    }
+    const rgeo = new THREE.BufferGeometry();
+    rgeo.setAttribute('position', new THREE.Float32BufferAttribute(rpos, 3));
+    rgeo.setAttribute('uv', new THREE.Float32BufferAttribute(ruv, 2));
+    rgeo.setAttribute('aFade', new THREE.Float32BufferAttribute(rfade, 1));
+    rgeo.setAttribute('aU', new THREE.Float32BufferAttribute(rau, 1));
+    rgeo.setAttribute('aT', new THREE.Float32BufferAttribute(rat, 1));
+    rgeo.setIndex(ridx);
+    rgeo.computeVertexNormals();
+    {
+      const gn = (x, z) => {
+        const e = 0.6;
+        const dx = (meshH(x + e, z) - meshH(x - e, z)) / (2 * e);
+        const dz = (meshH(x, z + e) - meshH(x, z - e)) / (2 * e);
+        const l = Math.hypot(dx, 1, dz);
+        return [-dx / l, 1 / l, -dz / l];
+      };
+      const nrm = rgeo.attributes.normal, pp = rgeo.attributes.position;
+      for (let k = 0; k < rings.length; k++){
+        for (const c of [0, NC - 1]){
+          const vi = k * NC + c;
+          const g = gn(pp.getX(vi), pp.getZ(vi));
+          nrm.setXYZ(vi, g[0], g[1], g[2]);
+        }
+      }
+      nrm.needsUpdate = true;
+    }
+    {
+      const tp = terrGeo.attributes.position, tc = terrGeo.attributes.color;
+      const key = (i, j) => i * 100000 + j;
+      const grid = new Map();
+      for (let v = 0; v < tp.count; v++){
+        const gi = Math.round((tp.getX(v) - G0) / GS), gj = Math.round((tp.getZ(v) - G0) / GS);
+        grid.set(key(gi, gj), [tc.getX(v), tc.getY(v), tc.getZ(v)]);
+      }
+      const tint = (x, z) => {
+        const fx = (x - G0) / GS, fz = (z - G0) / GS;
+        const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+        const g = (a, b) => grid.get(key(a, b)) || [1, 1, 1];
+        const c00 = g(i, j), c10 = g(i + 1, j), c01 = g(i, j + 1), c11 = g(i + 1, j + 1);
+        const out = [0, 0, 0];
+        for (let ch = 0; ch < 3; ch++){
+          const a = c00[ch] * (1 - tx) + c10[ch] * tx;
+          const b = c01[ch] * (1 - tx) + c11[ch] * tx;
+          out[ch] = a * (1 - tz) + b * tz;
+        }
+        return out;
+      };
+      const rc = [];
+      const pp2 = rgeo.attributes.position;
+      for (let v = 0; v < pp2.count; v++){
+        const c = tint(pp2.getX(v), pp2.getZ(v));
+        rc.push(c[0], c[1], c[2]);
+      }
+      rgeo.setAttribute('color', new THREE.Float32BufferAttribute(rc, 3));
+    }
+    rgeo.computeBoundingSphere();
+    rgeo.computeBoundingBox();
+    // compacted sand is not the same sand: it is pressed flat. So the ribbon carries the
+    // ground's own surface - the same paint, the same wet darkening, the same track - with
+    // the loose grain knocked back and a small step down in value. That way the only thing
+    // it adds is the relief, and its edge is invisible because the surface is identical.
+    const GX = window.__gtex;
+    // the ground is toon-banded in three steps, which turns any slope into a hard-edged
+    // facet. Ground that has been walked is smooth, so the ribbon shades continuously.
+    const sramp = (() => {
+      const n = 32, d = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++){
+        const v = Math.round(255 * (0.54 + 0.46 * (i / (n - 1))));
+        d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+      }
+      const t = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat);
+      t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+      return t;
+    })();
+    const rmat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: sramp, color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+    rmat.onBeforeCompile = (sh) => {
+      sh.uniforms.uDetail = { value: GX.det };
+      sh.uniforms.uRoute = { value: GX.route };
+      sh.uniforms.uPress = { value: window.__ribTex || paintTex };
+      sh.uniforms.uSand = surfUniforms.uSand;
+      sh.uniforms.uGrass = surfUniforms.uGrass;
+      sh.uniforms.uRock = surfUniforms.uRock;
+      sh.vertexShader = 'attribute float aFade;\nattribute float aU;\nattribute float aT;\nvarying float vFade;\nvarying float vU;\nvarying float vT;\nvarying vec3 vRW;\n' + sh.vertexShader.replace(
+        '#include <begin_vertex>', '#include <begin_vertex>\n  vFade = aFade;\n  vU = aU;\n  vT = aT;\n  vRW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = 'varying float vFade;\nvarying float vU;\nvarying float vT;\nvarying vec3 vRW;\nuniform sampler2D uDetail;\nuniform sampler2D uRoute;\nuniform sampler2D uPress;\nuniform sampler2D uSand;\nuniform sampler2D uGrass;\nuniform sampler2D uRock;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace(
+        '#include <map_fragment>',
+        '#include <map_fragment>\n'
+        + '  float wGrass = clamp((vColor.g - vColor.r) * 9.0, 0.0, 1.0);\n'
+        + '  float wRock = clamp((vColor.r - vColor.g) * 3.0, 0.0, 1.0) * clamp((0.62 - vColor.b) * 3.0, 0.0, 1.0);\n'
+        + '  float edgeMix = smoothstep(1.0, 0.50, abs(vU));\n'
+        + '  vec2 q0 = vRW.xz;\n'
+        + '  vec3 t0 = 1.0 + (mix(mix(texture2D(uSand, q0 * 0.170).rgb, texture2D(uGrass, q0 * 0.145).rgb, wGrass), texture2D(uRock, q0 * 0.100).rgb, wRock) - 0.85) * 1.55;\n'        + '  vec2 q1 = vRW.xz + vec2(0.42, 0.0);\n'
+        + '  vec3 t1 = 1.0 + (mix(mix(texture2D(uSand, q1 * 0.170).rgb, texture2D(uGrass, q1 * 0.145).rgb, wGrass), texture2D(uRock, q1 * 0.100).rgb, wRock) - 0.85) * 1.55;\n'        + '  vec2 q2 = vRW.xz - vec2(0.42, 0.0);\n'
+        + '  vec3 t2 = 1.0 + (mix(mix(texture2D(uSand, q2 * 0.170).rgb, texture2D(uGrass, q2 * 0.145).rgb, wGrass), texture2D(uRock, q2 * 0.100).rgb, wRock) - 0.85) * 1.55;\n'        + '  vec2 q3 = vRW.xz + vec2(0.0, 0.42);\n'
+        + '  vec3 t3 = 1.0 + (mix(mix(texture2D(uSand, q3 * 0.170).rgb, texture2D(uGrass, q3 * 0.145).rgb, wGrass), texture2D(uRock, q3 * 0.100).rgb, wRock) - 0.85) * 1.55;\n'        + '  vec2 q4 = vRW.xz - vec2(0.0, 0.42);\n'
+        + '  vec3 t4 = 1.0 + (mix(mix(texture2D(uSand, q4 * 0.170).rgb, texture2D(uGrass, q4 * 0.145).rgb, wGrass), texture2D(uRock, q4 * 0.100).rgb, wRock) - 0.85) * 1.55;\n'        + '  vec3 texT = t0;\n'
+        + '  vec3 texM = 0.25 * (t1 + t2 + t3 + t4);\n'
+        + '  vec3 dg = texT - texM;\n'
++ '  vec3 comp = mix(vec3(0.90), vec3(0.94), step(vec3(0.0), dg));\n'
++ '  diffuseColor.rgb *= texM + dg * mix(vec3(1.0), comp, edgeMix);\n'
+        + '  float dgate = smoothstep(2.7, 1.5, vRW.y);\n'
++ '  float dl1 = dot(texture2D(uDetail, vec2(vRW.x / 3.42, vRW.z / 2.10)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n'
++ '  diffuseColor.rgb *= mix(1.0, mix(1.0, mix(1.0, dl1, 0.94), 0.42), dgate);\n'
++ '  float dl2 = dot(texture2D(uDetail, vec2(vRW.x / 24.0, vRW.z / 14.7)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n'
++ '  diffuseColor.rgb *= mix(1.0, mix(1.0, mix(1.0, dl2, 0.95), 0.255), dgate * 0.85);\n'
++ '  float dry = smoothstep(1.90, 2.60, vRW.y);\n'
+        + '  diffuseColor.rgb *= (1.0 + 0.055 * dry);\n'
+        + '  float rmk = smoothstep(0.10, 0.70, texture2D(uRoute, (vRW.xz + 100.0) / 200.0).r);\n'
+        + '  float core = smoothstep(1.0, 0.34, abs(vU));\n'
+        + '  float scuff = mix(0.35, 1.0, vn2(vec2(vU * 7.0, vT * 300.0)));\n'
+        + '  float scuff2 = mix(0.55, 1.0, vn2(vec2(vU * 19.0, vT * 90.0)));\n'
+        + '  float rw = mix(0.70, 1.0, rmk);\n'
+        + '  float wear = 0.22 * rw * core * mix(0.62, 1.0, scuff) * mix(0.80, 1.0, scuff2);\n'
+        + '  wear *= mix(0.52, 1.18, vn2(vec2(vT * 27.0, 3.0)));\n'
+        + '  wear *= smoothstep(0.0, 0.45, vFade);\n'
+        + '  diffuseColor.rgb *= (1.0 - wear);\n'
+        + '  diffuseColor.rgb *= (1.0 - 0.06 * rw * (1.0 - vn2(vRW.xz * 1.9 + 11.0)));\n'
+        + '  float rwet = smoothstep(0.78, 0.05, vRW.y);\n'
+        + '  diffuseColor.rgb *= (1.0 - 0.30 * rwet);\n'
+        + '  diffuseColor.rgb *= mix(1.0, 1.30, smoothstep(0.0, 0.40, vFade));\n'
+        + '  diffuseColor.a *= vFade;');
+    };
+    rmat.needsUpdate = true;
+    const rib = new THREE.Mesh(rgeo, rmat);
+    rib.frustumCulled = false;
+    rib.receiveShadow = true;
+    rib.renderOrder = 1;
+    window.__rib = rib;
+    // the walked path is not published yet: it scores 4.5 and reads as a smooth sheet
   }
 
   waterMat.fragmentShader = waterMat.fragmentShader.replace(
