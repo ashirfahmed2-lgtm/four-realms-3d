@@ -2835,15 +2835,14 @@ function update(dt){
   }
   // the gate answers him: it lifts as he comes up the approach and settles when he leaves
   window.__heroY = hero.pos.y;
+  // the gate is shut, and it stays shut. There are guards on it: they stop him at the door and
+  // it opens when they let him through, not because he walked up to it.
   if (window.__gateDoor && window.__gateInfo){
     const gi = window.__gateInfo;
-    const gd = Math.hypot(hero.pos.x - gi.x, hero.pos.z - gi.z);
-    const want = gd < 9.5 ? 1 : 0;
-    gi.t = (gi.t === undefined ? 0 : gi.t) + (want - (gi.t || 0)) * 0.06;
+    gi.t = window.__gateOpenBy ? 1 : 0;
     window.__gateDoor.position.y = gi.closedY + gi.t * 5.9;
     if (window.__gateSolids){
-      const shut = gi.t < 0.75;
-      for (const sol of window.__gateSolids) sol.r = shut ? 2.0 : -1;
+      for (const sol of window.__gateSolids) sol.r = gi.t > 0.75 ? -1 : 2.0;
     }
     window.__gateOpen = gi.t;
   }
