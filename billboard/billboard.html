@@ -1729,11 +1729,18 @@ buildStair();
 // ---------- the settlement ----------
 const townBlocks = [];
 {
-  const plasterMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: makeSurfaceTex('sand', 31), color: 0xffe6bc });
-  const timberMat  = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: barkTex });
-  const thatchMat  = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: makeSurfaceTex('grass', 29) });
-  const stoneMat   = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: stoneTex });
-  const gP = new GeoBuilder(), gT = new GeoBuilder(), gH = new GeoBuilder(), gS = new GeoBuilder(), gW = new GeoBuilder();
+  // the houses are built the way the wall is built: lit plainly, with the painting's grain on
+  // them and a normal map so the surface catches the light instead of sitting flat
+  const plasterMat = new THREE.MeshLambertMaterial({ vertexColors:true, map: makeSurfaceTex('sand', 31),
+    normalMap: rubbleNrm, normalScale: new THREE.Vector2(0.42, 0.42), color: 0xffe6bc });
+  const timberMat  = new THREE.MeshLambertMaterial({ vertexColors:true, map: barkTex, color: 0xd8c0a0 });
+  const thatchMat  = new THREE.MeshLambertMaterial({ vertexColors:true, map: makeSurfaceTex('grass', 29),
+    normalMap: rubbleNrm, normalScale: new THREE.Vector2(0.7, 0.7) });
+  const stoneMat   = new THREE.MeshLambertMaterial({ vertexColors:true, map: stoneTex,
+    normalMap: rubbleNrm, normalScale: new THREE.Vector2(0.8, 0.8) });
+  const gP = new GeoBuilder(), gT = new GeoBuilder(), gH = new GeoBuilder(), gS = new GeoBuilder(), gW = new GeoBuilder(), gR = new GeoBuilder();
+  const slateMat = new THREE.MeshLambertMaterial({ vertexColors:true, map: slateTex, normalMap: slateNrm,
+    normalScale: new THREE.Vector2(0.85, 0.85), color: 0xffffff });
   const C = (h) => new THREE.Color(h);
   const plasterA = C(0xe6c795), plasterB = C(0xd9b982), plasterC = C(0xefd6a8);
   const timberA = C(0x6b4a30), timberB = C(0x543a24), timberC = C(0x7d5a38);
@@ -1786,7 +1793,17 @@ const townBlocks = [];
     const jit = (c, a) => c.clone().offsetHSL(0, 0, (Math.random() - 0.5) * a);
     const wallCol = jit(hi % 3 === 0 ? plasterA : (hi % 3 === 1 ? plasterB : plasterC), 0.07);
     put(gS, new THREE.BoxGeometry(w + 0.34, 0.52, d + 0.34), 0, 0.14, 0, stoneB);
-    put(gP, new THREE.BoxGeometry(w, hh, d), 0, hh / 2 + 0.2, 0, wallCol);
+    // three ways of building a wall, so the street was not put up by one man in one week:
+    // plastered, bare stone, and stone to the sill with plaster above it
+    const style = hi % 3;
+    if (style === 1){
+      put(gS, new THREE.BoxGeometry(w, hh, d), 0, hh / 2 + 0.2, 0, jit(stoneA, 0.10));
+    } else if (style === 2){
+      put(gS, new THREE.BoxGeometry(w, hh * 0.55, d), 0, hh * 0.275 + 0.2, 0, jit(stoneB, 0.09));
+      put(gP, new THREE.BoxGeometry(w * 0.996, hh * 0.46, d * 0.996), 0, hh * 0.78 + 0.2, 0, wallCol);
+    } else {
+      put(gP, new THREE.BoxGeometry(w, hh, d), 0, hh / 2 + 0.2, 0, wallCol);
+    }
     for (const s of [-1, 1]){
       put(gT, new THREE.BoxGeometry(w + 0.16, 0.2, 0.2), 0, 0.46, s * (d / 2), timberB);
       put(gT, new THREE.BoxGeometry(0.2, 0.2, d + 0.16), s * (w / 2), 0.46, 0, timberB);
@@ -1820,28 +1837,30 @@ const townBlocks = [];
       }
     }
     const topY = hh + 0.28;
-    const ridgeH = hh * 0.52 + 0.1;
+    const ridgeH = hh * (0.38 + 0.26 * (((hi * 7) % 5) / 4)) + 0.1;   // a steeper roof on some
     const halfSpan = d / 2 + 0.62;
     const slabLen = Math.hypot(halfSpan, ridgeH) + 0.12;
     const ang = Math.atan2(ridgeH, halfSpan);
-    const roofCol = jit(hi % 3 === 0 ? thatchA : (hi % 3 === 1 ? thatchB : thatchC), 0.08);
+    const roofB = style === 1 ? gR : gH;
+    const roofCol = style === 1 ? jit(C(0x8f9aa4), 0.10)
+                                : jit(hi % 3 === 0 ? thatchA : (hi % 3 === 1 ? thatchB : thatchC), 0.08);
     for (const s of [-1, 1]){
       const rq = new THREE.Quaternion().setFromEuler(new THREE.Euler(s * ang, 0, 0));
-      put(gH, new THREE.BoxGeometry(w + 0.9, 0.16, slabLen), 0, topY + ridgeH / 2 - 0.02, s * halfSpan / 2, roofCol, rq);
+      put(roofB, new THREE.BoxGeometry(w + 0.9, 0.16, slabLen), 0, topY + ridgeH / 2 - 0.02, s * halfSpan / 2, roofCol, rq);
       for (let i = 0; i < 9; i++){
         const lx = -w / 2 - 0.4 + (i / 8) * (w + 0.8) + (Math.random() - 0.5) * 0.12;
         const len = 0.32 + Math.random() * 0.28;
         const fq = new THREE.Quaternion().setFromEuler(new THREE.Euler(s * ang + (Math.random() - 0.5) * 0.28, 0, (Math.random() - 0.5) * 0.3));
-        put(gH, new THREE.BoxGeometry(0.13, len, 0.09), lx, topY + 0.02 - len / 2, s * (halfSpan - 0.02), roofCol, fq);
+        put(roofB, new THREE.BoxGeometry(0.13, len, 0.09), lx, topY + 0.02 - len / 2, s * (halfSpan - 0.02), roofCol, fq);
       }
     }
-    put(gH, new THREE.BoxGeometry(w + 1.0, 0.2, 0.42), 0, topY + ridgeH + 0.02, 0, roofCol.clone().offsetHSL(0, 0, 0.05));
+    put(roofB, new THREE.BoxGeometry(w + 1.0, 0.2, 0.42), 0, topY + ridgeH + 0.02, 0, roofCol.clone().offsetHSL(0, 0, 0.05));
     for (const s of [-1, 1]) put(gT, new THREE.BoxGeometry(0.12, ridgeH, 0.16), s * (w / 2 + 0.42), topY + ridgeH / 2, 0, timberB);
     if (kind === 1){
       const lw = 1.5, ld = d * 0.8;
       for (const s of [-1, 1]) put(gT, new THREE.BoxGeometry(0.14, 1.5, 0.14), -w / 2 - lw, 0.95, s * (ld / 2 - 0.2), timberA);
       const lq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -0.22));
-      put(gH, new THREE.BoxGeometry(lw + 0.5, 0.14, ld + 0.3), -w / 2 - lw / 2 + 0.1, 1.78, 0, roofCol, lq);
+      put(roofB, new THREE.BoxGeometry(lw + 0.5, 0.14, ld + 0.3), -w / 2 - lw / 2 + 0.1, 1.78, 0, roofCol, lq);
     }
     for (let b = 0; b < 2; b++){
       const bx = (b === 0 ? -1 : 1) * (dw / 2 + 0.8), bz = d / 2 + 0.5 + (b === 0 ? 0 : 0.4);
@@ -1908,7 +1927,7 @@ const townBlocks = [];
   const town = new THREE.Mesh(gP.build(), plasterMat);
   town.castShadow = true; town.receiveShadow = true;
   scene.add(town);
-  for (const [gg, mm] of [[gT, timberMat], [gH, thatchMat], [gS, stoneMat], [gW, propMatSolid]]){
+  for (const [gg, mm] of [[gT, timberMat], [gH, thatchMat], [gS, stoneMat], [gW, propMatSolid], [gR, slateMat]]){
     const m = new THREE.Mesh(gg.build(), mm);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
