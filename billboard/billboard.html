@@ -1179,9 +1179,9 @@ function buildPalace(){
   // fits with sky above it is 6.9 m. The ground it stands on is 3.2 m, so the palace
   // itself is 3.7 m tall and 5 m wide - tall and thin, not a squat fort.
   const gb = new GeoBuilder();
-  const stone  = new THREE.Color(0x6a6458);
-  const stoneD = new THREE.Color(0x443f36);
-  const stoneL = new THREE.Color(0x8b8373);
+  const stone  = new THREE.Color(0x807663);
+  const stoneD = new THREE.Color(0x4e463b);
+  const stoneL = new THREE.Color(0xa39784);
   const roofC  = new THREE.Color(0x2b3138);
   const box = (w, h, d, x, y, z, c) => {
     const g = new THREE.BoxGeometry(w, h, d);
@@ -1207,16 +1207,24 @@ function buildPalace(){
   box(4.0, 0.3, 2.8, 0, gy + 1.9, -0.25, roofC);
   box(2.6, 0.3, 1.9, 0, gy + 2.2, -0.25, roofC);
   // central tower and the spire that gives the outline its point
-  box(1.6, 2.8, 1.6, 0, gy, -0.35, stone);
-  box(1.9, 0.3, 1.9, 0, gy + 2.8, -0.35, stoneL);
-  const sp = new THREE.ConeGeometry(0.8, 0.95, 6);
-  gb.add(sp, new THREE.Matrix4().makeTranslation(0, gy + 3.1 + 0.47, -0.35), roofC);
+  box(2.0, 3.9, 2.0, 0, gy, -0.35, stone);
+  box(2.3, 0.3, 2.3, 0, gy + 3.9, -0.35, stoneL);
+  const sp = new THREE.ConeGeometry(0.9, 1.45, 6);
+  gb.add(sp, new THREE.Matrix4().makeTranslation(0, gy + 4.2 + 0.72, -0.35), roofC);
   // two slim towers flanking the gate, the teeth of the silhouette
   for (const tx of [-2.05, 2.05]){
     const cyl = new THREE.CylinderGeometry(0.42, 0.52, 2.5, 8, 1);
     gb.add(cyl, new THREE.Matrix4().makeTranslation(tx, gy + 1.25, 1.0), stone);
     const cap = new THREE.ConeGeometry(0.62, 0.95, 8);
     gb.add(cap, new THREE.Matrix4().makeTranslation(tx, gy + 2.5 + 0.47, 1.0), roofC);
+  }
+  // the teeth on the parapet: at 85 m the silhouette is the whole building, so the
+  // notched edge is what tells the eye it is a palace and not a shed
+  for (let i = -2; i <= 2; i++) for (const sgn of [-1, 1]){
+    box(0.30, 0.34, 0.30, i * 0.42, gy + 3.9 + 0.3, -0.35 + sgn * 1.0, stoneL);
+  }
+  for (let i = -2; i <= 2; i++){
+    box(0.30, 0.34, 0.30, i * 0.42, gy + 0.75, 1.0, stoneL);
   }
   // low curtain wall closing the courtyard between the towers
   box(4.1, 0.75, 0.32, 0, gy, 1.0, stoneD);
