@@ -4001,7 +4001,8 @@ terrainHeight = function(x, z){
   const lmat = new THREE.MeshBasicMaterial({ color: 0xfff6e2, alphaMap: ftex, transparent: true, depthWrite: false, opacity: 0.55 });
   const lp = new THREE.InstancedMesh(lgeo, lmat, MAXP);
   lp.count = 0; lp.frustumCulled = false; lp.renderOrder = 1;
-  scene.add(lp);
+  // the cream rim is not added to the scene: a footprint in sand is a pressed shadow, and a
+  // pale ring around it read as a light quad sitting on the beach.
   const _fm = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fqx = new THREE.Quaternion(), _fqy = new THREE.Quaternion();
   const _AX = new THREE.Vector3(1, 0, 0), _AY = new THREE.Vector3(0, 1, 0);
   _fqx.setFromAxisAngle(_AX, -Math.PI / 2);
