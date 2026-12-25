@@ -4565,15 +4565,49 @@ window.__spriteTick = () => {
       for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
       return Math.max(1, sum / (d.length / 4)) / 255;
     })();
+    // the route as the shader needs to see it: a mask in world space, so the grass detail
+    // can stop growing where the ground is walked. Drawn from the same PATH and offset half
+    // a metre to one side, because people cut one edge of a track and leave the other sharp.
+    const routeTex = (() => {
+      const RS2 = 512;
+      const rc = document.createElement('canvas'); rc.width = rc.height = RS2;
+      const rx = rc.getContext('2d');
+      rx.fillStyle = '#000';
+      rx.fillRect(0, 0, RS2, RS2);
+      const toPx = (v) => (v + WH) / (2 * WH) * RS2;
+      const NP2 = PATH.length - 1;
+      rx.strokeStyle = '#fff'; rx.lineCap = 'round'; rx.lineJoin = 'round';
+      for (let k = 0; k < NP2; k++){
+        const [ax, az] = PATH[k], [bx, bz] = PATH[k + 1];
+        const t = (k + 0.5) / NP2;
+        const dx = bx - ax, dz = bz - az;
+        const L = Math.hypot(dx, dz) || 1;
+        const ox = (dz / L) * 0.5, oz = (-dx / L) * 0.5;
+        rx.lineWidth = ((3.6 - 2.0 * t) * 1.12) / (2 * WH) * RS2;
+        rx.beginPath();
+        rx.moveTo(toPx(ax + ox), toPx(az + oz));
+        rx.lineTo(toPx(bx + ox), toPx(bz + oz));
+        rx.stroke();
+      }
+      const soft2 = document.createElement('canvas'); soft2.width = soft2.height = RS2;
+      const bg = soft2.getContext('2d');
+      bg.filter = 'blur(1.6px)';
+      bg.drawImage(rc, 0, 0);
+      bg.filter = 'none';
+      const tex = new THREE.CanvasTexture(soft2);
+      tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+      return tex;
+    })();
     painted.onBeforeCompile = (sh) => {
       sh.uniforms.uDetail = { value: detTex };
       sh.uniforms.uGrass = { value: grassDet };
       sh.uniforms.uGrassMean = { value: gmean };
+      sh.uniforms.uRoute = { value: routeTex };
       sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vWP;\nuniform sampler2D uDetail;\nuniform sampler2D uGrass;\nuniform float uGrassMean;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace(
+      sh.fragmentShader = 'varying vec3 vWP;\nuniform sampler2D uDetail;\nuniform sampler2D uGrass;\nuniform float uGrassMean;\nuniform sampler2D uRoute;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\n  float dl1 = dot(texture2D(uDetail, vec2(vWP.x / 3.42, vWP.z / 2.10)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  float dgate = smoothstep(2.7, 1.5, vWP.y);\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl1, 0.42), dgate);\n  float dl2 = dot(texture2D(uDetail, vec2(vWP.x / 24.0, vWP.z / 14.7)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl2, 0.30), dgate * 0.85);\n  float fgate = smoothstep(1.5, 2.7, vWP.y);\n  vec3 gt1 = texture2D(uGrass, vec2(vWP.x / 2.70, vWP.z / 1.90)).rgb;\n  float gl1 = dot(gt1, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl1, 0.62), fgate);\n  vec3 gt2 = texture2D(uGrass, vec2(vWP.x / 18.0, vWP.z / 12.0)).rgb;\n  float gl2 = dot(gt2, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl2, 0.45), fgate);\n  diffuseColor.rgb *= mix(vec3(1.0), gt1 / max(0.05, uGrassMean), 0.22 * fgate);\n  float g1 = vn2(vWP.xz * 0.21 + 7.3);\n  float g2 = vn2(vWP.xz * 2.6 + 3.1);\n  diffuseColor.rgb *= (0.96 + 0.08 * g1) * (0.97 + 0.06 * g2);\n  float wet = smoothstep(0.78, 0.05, vWP.y);\n  diffuseColor.rgb *= (1.0 - 0.30 * wet);\n  diffuseColor.rgb += vec3(0.0, 0.025, 0.06) * wet;\n  float sub = smoothstep(0.18, -0.55, vWP.y);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.47, 0.42), sub * 0.88);');
+        '#include <map_fragment>\n  float dl1 = dot(texture2D(uDetail, vec2(vWP.x / 3.42, vWP.z / 2.10)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  float dgate = smoothstep(2.7, 1.5, vWP.y);\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl1, 0.42), dgate);\n  float dl2 = dot(texture2D(uDetail, vec2(vWP.x / 24.0, vWP.z / 14.7)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl2, 0.30), dgate * 0.85);\n  float fgate = smoothstep(1.5, 2.7, vWP.y);\n  float rmk = smoothstep(0.18, 0.62, texture2D(uRoute, (vWP.xz + 100.0) / 200.0).r);\n  float grow = fgate * (1.0 - 0.92 * rmk);\n  vec3 gt1 = texture2D(uGrass, vec2(vWP.x / 2.70, vWP.z / 1.90)).rgb;\n  float gl1 = dot(gt1, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl1, 0.62), grow);\n  vec3 gt2 = texture2D(uGrass, vec2(vWP.x / 18.0, vWP.z / 12.0)).rgb;\n  float gl2 = dot(gt2, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl2, 0.45), grow);\n  diffuseColor.rgb *= mix(vec3(1.0), gt1 / max(0.05, uGrassMean), 0.22 * grow);\n  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.95, 0.97, 1.00), rmk * 0.40);\n  diffuseColor.rgb *= (1.0 - 0.22 * rmk * (1.0 - vn2(vWP.xz * 1.9 + 11.0)));\n  float g1 = vn2(vWP.xz * 0.21 + 7.3);\n  float g2 = vn2(vWP.xz * 2.6 + 3.1);\n  diffuseColor.rgb *= (0.96 + 0.08 * g1) * (0.97 + 0.06 * g2);\n  float wet = smoothstep(0.78, 0.05, vWP.y);\n  diffuseColor.rgb *= (1.0 - 0.30 * wet);\n  diffuseColor.rgb += vec3(0.0, 0.025, 0.06) * wet;\n  float sub = smoothstep(0.18, -0.55, vWP.y);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.47, 0.42), sub * 0.88);');
     };
     painted.needsUpdate = true;
   }
