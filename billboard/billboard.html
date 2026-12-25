@@ -866,7 +866,7 @@ const rockMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON
 const bushMat = new THREE.MeshToonMaterial({ vertexColors:true, gradientMap:TOON_RAMP, map: bushPaint, side:THREE.DoubleSide });
 
 // ---------- scatter props ----------
-function scatter(count, test, seedBase){
+function scatter(count, test, seedBase, pathClear = 4.6){
   const out = [];
   let guard = 0;
   while (out.length < count && guard < count * 60){
@@ -879,7 +879,7 @@ function scatter(count, test, seedBase){
     if (out.some(o => (o.x - x) ** 2 + (o.z - z) ** 2 < 6.5)) continue;
     if (Math.hypot(x - SPAWN.x, z - SPAWN.z) < 8) continue;
     if (nearTown(x, z)) continue;
-    if (distToPath(x, z) < 4.6) continue;
+    if (distToPath(x, z) < pathClear) continue;
     if (Math.hypot(x - 6, z - 2.5) < 10) continue;   // gate approach
     if (Math.hypot(x - 6, z - 4) < 7) continue;
     out.push({ x, z, y: h });
@@ -1052,7 +1052,13 @@ const palmGeoA = palmGeometry(1), palmGeoB = palmGeometry(4);
   scene.add(im);
 }
 {
-  const spots = scatter(1500, (x, z, h) => h > 2.0 && h < 5.6 && slopeAt(x, z) < 0.8);   // 2 m: no tuft stands in the surf
+  const spots = scatter(1500, (x, z, h) => {                    // 2 m: no tuft stands in the surf
+    if (!(h > 2.0 && h < 5.6 && slopeAt(x, z) < 0.8)) return false;
+    // the worn route is bare sand: nothing grows on it, and the grass thins out as it
+    // meets the edge instead of stopping dead a stride away from it
+    const dp = distToPath(x, z);
+    return dp > 2.6 || Math.random() < (dp - 1.7) / 0.9;
+  }, undefined, 1.7);
   const im = new THREE.InstancedMesh(grassGeometry(), propMat, spots.length);
   spots.forEach((s, i) => {
     const m = new THREE.Matrix4().compose(
@@ -4308,50 +4314,83 @@ window.__spriteTick = () => {
     sg2.filter = 'none';
     gg.drawImage(sandTile, 0, 0);
 
-    // (2) the island's own paint over its box, with a ragged feathered edge - no painted
-    // region in this world may end on a straight line, or it reads as a decal on the sand
-    const box = document.createElement('canvas'); box.width = box.height = PX;
-    const bx = box.getContext('2d');
-    const bX0 = w2p(-35), bY0 = w2p(-23.8), bX1 = w2p(35), bY1 = w2p(46.2);
-    bx.drawImage(img, bX0, bY0, bX1 - bX0, bY1 - bY0);
-    bx.globalCompositeOperation = 'destination-in';
-    const bm = document.createElement('canvas'); bm.width = bm.height = PX;
-    const bmg = bm.getContext('2d');
-    bmg.fillStyle = '#fff';
-    bmg.beginPath();
-    const JIT = (v, k) => (vnoise(v * 0.06, k) - 0.5) * 5.5 * CELL;   // up to about 2.7 m
-    const NN = 44;
-    for (let k = 0; k <= NN; k++){ const px = bX0 + (bX1 - bX0) * (k / NN), py = bY0 + JIT(px, 1.7); k ? bmg.lineTo(px, py) : bmg.moveTo(px, py); }
-    for (let k = 0; k <= NN; k++){ const py = bY0 + (bY1 - bY0) * (k / NN), px = bX1 + JIT(py, 5.3); bmg.lineTo(px, py); }
-    for (let k = 0; k <= NN; k++){ const px = bX1 - (bX1 - bX0) * (k / NN), py = bY1 + JIT(px, 9.1); bmg.lineTo(px, py); }
-    for (let k = 0; k <= NN; k++){ const py = bY1 - (bY1 - bY0) * (k / NN), px = bX0 + JIT(py, 2.9); bmg.lineTo(px, py); }
-    bmg.closePath(); bmg.fill();
-    bx.filter = 'blur(26px)';
-    bx.drawImage(bm, 0, 0);
-    bx.filter = 'none';
-    gg.drawImage(box, 0, 0);
-
-    // (3) the path is walked sand, not a road. The painting's own sand grain, laid along
-    // the route with an edge that is worn instead of drawn: it narrows as it climbs and
-    // nothing about it is a straight line or a pale stroke of colour.
+    // (2) the inland ground is the world's own, drawn. The painting is an aerial view, and
+    // a canopy seen from above is not grass under his feet: no crop of it goes here. Two
+    // drawn scales instead - a near tile for what is under the boot and a larger one for the
+    // middle distance - in the painting's own greens and earths.
     {
-      // the same sand crop the beach uses, at the same world scale, but not held to the rim
-      const ps = document.createElement('canvas'); ps.width = ps.height = PX;
-      const psg = ps.getContext('2d');
-      // clean dry sand, mirror-tiled: the beach crop's surf line and wet rock came back
-      // as bright squares and dark patches sitting on the path
-      const PTP = STP * 0.62, pn = Math.ceil(PX / PTP) + 1;
-      for (let ty = 0; ty < pn; ty++){
-        for (let tx = 0; tx < pn; tx++){
-          const fx = tx % 2 ? -1 : 1, fy = ty % 2 ? -1 : 1;
-          psg.save();
-          psg.translate(tx * PTP + (fx < 0 ? PTP : 0), ty * PTP + (fy < 0 ? PTP : 0));
-          psg.scale(fx, fy);
-          psg.drawImage(img, 1992, 1358, 150, 92, 0, 0, PTP, PTP * 0.613);
-          psg.restore();
-        }
+      let gs = 991;
+      const gr = () => (gs = (gs * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      const tone = (base, d) => {
+        const c = mixc(base, d > 0 ? [246, 244, 226] : [34, 40, 24], Math.abs(d));
+        return 'rgb(' + c.map(v => Math.round(v)).join(',') + ')';
+      };
+      // the near tile: grass with earth showing through, blades over it
+      const near = document.createElement('canvas'); near.width = near.height = 32;
+      const ng = near.getContext('2d');
+      ng.fillStyle = tone(PAL.grass, 0);
+      ng.fillRect(0, 0, 32, 32);
+      for (let i = 0; i < 60; i++){
+        const x = gr() * 32, y = gr() * 32, r = 1.5 + gr() * 4;
+        ng.fillStyle = gr() < 0.55 ? tone(PAL.grassD, 0.12) : tone(PAL.sand, 0.34);
+        ng.globalAlpha = 0.18 + gr() * 0.28;
+        ng.beginPath(); ng.ellipse(x, y, r, r * 0.7, gr() * 3.14, 0, 6.2832); ng.fill();
       }
-      // the worn route, as a mask
+      ng.globalAlpha = 1;
+      for (let i = 0; i < 240; i++){
+        const x = gr() * 32, y = gr() * 32, len = 1.5 + gr() * 3, a = -1.9 + gr() * 1.5;
+        ng.strokeStyle = tone(gr() < 0.5 ? PAL.grass : PAL.grassD, 0.16 + gr() * 0.2);
+        ng.globalAlpha = 0.35 + gr() * 0.4;
+        ng.lineWidth = 0.6 + gr() * 0.7; ng.lineCap = 'round';
+        ng.beginPath(); ng.moveTo(x, y); ng.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ng.stroke();
+      }
+      ng.globalAlpha = 1;
+      // the far tile: the same ground at twenty metres, soft patches of darker grass and earth
+      const far = document.createElement('canvas'); far.width = far.height = 96;
+      const fg = far.getContext('2d');
+      fg.fillStyle = tone(PAL.grass, 0);
+      fg.fillRect(0, 0, 96, 96);
+      for (let i = 0; i < 70; i++){
+        const x = gr() * 96, y = gr() * 96, r = 6 + gr() * 22;
+        fg.fillStyle = gr() < 0.62 ? tone(PAL.grassD, 0.10) : tone(PAL.rock, 0.20);
+        fg.globalAlpha = 0.10 + gr() * 0.15;
+        fg.beginPath(); fg.ellipse(x, y, r, r * 0.8, gr() * 3.14, 0, 6.2832); fg.fill();
+      }
+      fg.globalAlpha = 1;
+      const ground = document.createElement('canvas'); ground.width = ground.height = PX;
+      const g3 = ground.getContext('2d');
+      const NTP = 3.4 * CELL, FTP = 20.0 * CELL;
+      for (let ty = 0; ty <= Math.ceil(PX / FTP); ty++) for (let tx = 0; tx <= Math.ceil(PX / FTP); tx++){
+        const fx = tx % 2 ? -1 : 1, fy = ty % 2 ? -1 : 1;
+        g3.save();
+        g3.translate(tx * FTP + (fx < 0 ? FTP : 0), ty * FTP + (fy < 0 ? FTP : 0));
+        g3.scale(fx, fy);
+        g3.drawImage(far, 0, 0, FTP, FTP);
+        g3.restore();
+      }
+      g3.globalAlpha = 0.55;
+      for (let ty = 0; ty <= Math.ceil(PX / NTP); ty++) for (let tx = 0; tx <= Math.ceil(PX / NTP); tx++){
+        const fx = tx % 2 ? -1 : 1, fy = ty % 2 ? -1 : 1;
+        g3.save();
+        g3.translate(tx * NTP + (fx < 0 ? NTP : 0), ty * NTP + (fy < 0 ? NTP : 0));
+        g3.scale(fx, fy);
+        g3.drawImage(near, 0, 0, NTP, NTP);
+        g3.restore();
+      }
+      g3.globalAlpha = 1;
+      g3.globalCompositeOperation = 'destination-in';
+      g3.filter = 'blur(6px)';
+      g3.drawImage(landMask, 0, 0, PX, PX);
+      g3.filter = 'none';
+      gg.drawImage(ground, 0, 0);
+    }
+
+    // (3) the worn route. Not a road, and not a strip of different sand: the ground
+    // itself, pressed darker where feet have been with its grain flattened, and an edge
+    // that wears out into the grass instead of stopping. It carries no paint of its own,
+    // so there is no ribbon and no tile seam for the eye to catch.
+    {
+      // the route as a mask: wide off the beach, narrow at the town
       const mk = document.createElement('canvas'); mk.width = mk.height = PX;
       const mg = mk.getContext('2d');
       let pseed = 20261225;
@@ -4387,9 +4426,51 @@ window.__spriteTick = () => {
       sg3.filter = 'none';
       sg3.globalCompositeOperation = 'destination-in';
       sg3.drawImage(landMask, 0, 0, PX, PX);
-      psg.globalCompositeOperation = 'destination-in';
-      psg.drawImage(soft, 0, 0);
-      if (!/nopath/.test(location.search)) gg.drawImage(ps, 0, 0);
+      // the worn surface: the ground as it stands, grain pressed flat, then pressed darker.
+      // Contrast, not colour - the hue is kept and only the value drops, which is what
+      // separates a trodden line from a stripe of paint laid over the grass.
+      const worn = document.createElement('canvas'); worn.width = worn.height = PX;
+      const wg = worn.getContext('2d');
+      wg.filter = 'blur(1.3px)';        // compacted: the grain is pressed flatter
+      wg.drawImage(gcv, 0, 0);
+      wg.filter = 'none';
+      wg.globalCompositeOperation = 'multiply';
+      wg.globalAlpha = 0.90;
+      wg.drawImage(gcv, 0, 0);
+      wg.globalAlpha = 1;
+      wg.globalCompositeOperation = 'destination-in';
+      wg.drawImage(soft, 0, 0);
+      if (!/nopath/.test(location.search)) gg.drawImage(worn, 0, 0);
+      // the centre of the route is walked twice: a deeper core inside the worn band, so
+      // the line has a value of its own instead of one flat tone from edge to edge
+      const core = document.createElement('canvas'); core.width = core.height = PX;
+      const cg = core.getContext('2d');
+      cg.fillStyle = '#fff'; cg.lineCap = 'round'; cg.lineJoin = 'round';
+      for (let k = 0; k < NP; k++){
+        const [ax, az] = PATH[k], [bx, bz] = PATH[k + 1];
+        const t = (k + 0.5) / NP;
+        cg.lineWidth = (2.0 - 1.1 * t) * CELL;
+        cg.beginPath(); cg.moveTo(w2p(ax), w2p(az)); cg.lineTo(w2p(bx), w2p(bz)); cg.stroke();
+      }
+      const csoft = document.createElement('canvas'); csoft.width = csoft.height = PX;
+      const cs = csoft.getContext('2d');
+      cs.filter = 'blur(4px)';
+      cs.drawImage(core, 0, 0);
+      cs.filter = 'none';
+      cs.globalCompositeOperation = 'destination-in';
+      cs.drawImage(landMask, 0, 0, PX, PX);
+      const deeper = document.createElement('canvas'); deeper.width = deeper.height = PX;
+      const dg = deeper.getContext('2d');
+      dg.filter = 'blur(1.3px)';
+      dg.drawImage(gcv, 0, 0);
+      dg.filter = 'none';
+      dg.globalCompositeOperation = 'multiply';
+      dg.globalAlpha = 0.72;
+      dg.drawImage(gcv, 0, 0);
+      dg.globalAlpha = 1;
+      dg.globalCompositeOperation = 'destination-in';
+      dg.drawImage(csoft, 0, 0);
+      if (!/nopath/.test(location.search)) gg.drawImage(deeper, 0, 0);
     }
     paintTex.needsUpdate = true;
   };
@@ -4446,13 +4527,53 @@ window.__spriteTick = () => {
       detTex.needsUpdate = true;
     };
     detImg.src = 'island.jpg';
+    // the field's own grain, drawn: the painting's greens and earths, in the same two-scale
+    // scheme as the sand. The sheet is 8 px per metre and cannot carry this, and the sand
+    // tile was the only detail there was, so the grass had no surface of its own at all.
+    const gc = document.createElement('canvas'); gc.width = gc.height = 512;
+    {
+      const gx = gc.getContext('2d');
+      let s3 = 4241;
+      const r3 = () => (s3 = (s3 * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+      const base = [133, 170, 96], dark = [92, 138, 80], deep = [64, 96, 60], earth = [176, 152, 108];
+      gx.fillStyle = 'rgb(' + base.join(',') + ')';
+      gx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 220; i++){
+        const x = r3() * 512, y = r3() * 512, rr = 10 + r3() * 46;
+        const c = r3() < 0.62 ? deep : earth;
+        gx.fillStyle = 'rgba(' + c.join(',') + ',' + (0.10 + r3() * 0.20).toFixed(2) + ')';
+        gx.beginPath(); gx.ellipse(x, y, rr, rr * 0.72, r3() * 3.14, 0, 6.2832); gx.fill();
+      }
+      for (let i = 0; i < 9000; i++){
+        const x = r3() * 512, y = r3() * 512, len = 3 + r3() * 9, a = -1.9 + r3() * 1.6;
+        const t = r3();
+        const c = t < 0.34 ? dark : (t < 0.72 ? deep : base);
+        gx.strokeStyle = 'rgba(' + c.join(',') + ',' + (0.20 + r3() * 0.45).toFixed(2) + ')';
+        gx.lineWidth = 0.8 + r3() * 1.2; gx.lineCap = 'round';
+        gx.beginPath(); gx.moveTo(x, y); gx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); gx.stroke();
+      }
+    }
+    const grassDet = new THREE.CanvasTexture(gc);
+    grassDet.wrapS = grassDet.wrapT = THREE.RepeatWrapping;
+    grassDet.colorSpace = THREE.SRGBColorSpace;
+    grassDet.anisotropy = 16;
+    // the tile's own mean luminance, so the shader can multiply by it without shifting the
+    // ground's overall value: the detail adds grain and tone, it does not brighten the field
+    const gmean = (() => {
+      const d = gc.getContext('2d').getImageData(0, 0, 512, 512).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      return Math.max(1, sum / (d.length / 4)) / 255;
+    })();
     painted.onBeforeCompile = (sh) => {
       sh.uniforms.uDetail = { value: detTex };
+      sh.uniforms.uGrass = { value: grassDet };
+      sh.uniforms.uGrassMean = { value: gmean };
       sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(position, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vWP;\nuniform sampler2D uDetail;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace(
+      sh.fragmentShader = 'varying vec3 vWP;\nuniform sampler2D uDetail;\nuniform sampler2D uGrass;\nuniform float uGrassMean;\nfloat h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\nfloat vn2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }\n' + sh.fragmentShader.replace(
         '#include <map_fragment>',
-        '#include <map_fragment>\n  float dl1 = dot(texture2D(uDetail, vec2(vWP.x / 3.42, vWP.z / 2.10)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  diffuseColor.rgb *= mix(1.0, dl1, 0.42);\n  float dl2 = dot(texture2D(uDetail, vec2(vWP.x / 24.0, vWP.z / 14.7)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  diffuseColor.rgb *= mix(1.0, dl2, 0.30);\n  float g1 = vn2(vWP.xz * 0.21 + 7.3);\n  float g2 = vn2(vWP.xz * 2.6 + 3.1);\n  diffuseColor.rgb *= (0.96 + 0.08 * g1) * (0.97 + 0.06 * g2);\n  float wet = smoothstep(0.78, 0.05, vWP.y);\n  diffuseColor.rgb *= (1.0 - 0.30 * wet);\n  diffuseColor.rgb += vec3(0.0, 0.025, 0.06) * wet;\n  float sub = smoothstep(0.18, -0.55, vWP.y);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.47, 0.42), sub * 0.88);');
+        '#include <map_fragment>\n  float dl1 = dot(texture2D(uDetail, vec2(vWP.x / 3.42, vWP.z / 2.10)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  float dgate = smoothstep(2.7, 1.5, vWP.y);\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl1, 0.42), dgate);\n  float dl2 = dot(texture2D(uDetail, vec2(vWP.x / 24.0, vWP.z / 14.7)).rgb, vec3(0.299, 0.587, 0.114)) / 0.815;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, dl2, 0.30), dgate * 0.85);\n  float fgate = smoothstep(1.5, 2.7, vWP.y);\n  vec3 gt1 = texture2D(uGrass, vec2(vWP.x / 2.70, vWP.z / 1.90)).rgb;\n  float gl1 = dot(gt1, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl1, 0.62), fgate);\n  vec3 gt2 = texture2D(uGrass, vec2(vWP.x / 18.0, vWP.z / 12.0)).rgb;\n  float gl2 = dot(gt2, vec3(0.299, 0.587, 0.114)) / uGrassMean;\n  diffuseColor.rgb *= mix(1.0, mix(1.0, gl2, 0.45), fgate);\n  diffuseColor.rgb *= mix(vec3(1.0), gt1 / max(0.05, uGrassMean), 0.22 * fgate);\n  float g1 = vn2(vWP.xz * 0.21 + 7.3);\n  float g2 = vn2(vWP.xz * 2.6 + 3.1);\n  diffuseColor.rgb *= (0.96 + 0.08 * g1) * (0.97 + 0.06 * g2);\n  float wet = smoothstep(0.78, 0.05, vWP.y);\n  diffuseColor.rgb *= (1.0 - 0.30 * wet);\n  diffuseColor.rgb += vec3(0.0, 0.025, 0.06) * wet;\n  float sub = smoothstep(0.18, -0.55, vWP.y);\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.47, 0.42), sub * 0.88);');
     };
     painted.needsUpdate = true;
   }
