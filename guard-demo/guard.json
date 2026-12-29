@@ -6,7 +6,7 @@
       "id": "q",
       "speaker": "guard",
       "text": "مَن تكون أيُّها الغلام؟ ما الذي جاء بك إلى هذه الأرض؟",
-      "audio": "guard_2_echo.wav",
+      "audio": "guard_2_echo.m4a",
       "wait": "audio"
     },
     {
@@ -19,7 +19,7 @@
           "label": "مستكشف",
           "reply": {
             "text": "مستكشف؟ حلت اللعنة على هؤلاء القوم. لا يأتي من خلفهم سوى الخراب والدمار.",
-            "audio": "guard_reply_explorer_v3.wav"
+            "audio": "guard_reply_explorer_v3.m4a"
           }
         },
         {
@@ -52,7 +52,7 @@
       "id": "call_after",
       "speaker": "guard",
       "text": "يا غلام... فلتُحذر مما تتمنى، فأحياناً بعض الأمنيات يجب ألا تتحقق.",
-      "audio": "guard_call_after.wav",
+      "audio": "guard_call_after.m4a",
       "wait": "walk_on",
       "delay_ms": 2000
     }
