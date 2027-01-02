@@ -67,6 +67,7 @@
 </div>
 
 <script type="module">
+window.__glbGate = true; window.__glbReady = false;
 const loadEl = document.getElementById('load');
 const errEl = document.getElementById('loadErr');
 function fatal(msg){ errEl.textContent = msg; document.querySelector('#load .ring').style.display='none'; }
@@ -3009,7 +3010,8 @@ function update(dt){
   hero.pos.y = terrainHeight(hero.pos.x, hero.pos.z);
   heroRoot.position.copy(hero.pos);
   heroRoot.rotation.y = hero.yaw;
-  if (heroShadow){
+  if (heroShadow && window.__glbHero){ heroShadow.visible = false; }
+  if (heroShadow && !window.__glbHero){
     // the sun sits at (26, 40, 18), so his shadow falls back and to the left
     heroShadow.position.set(hero.pos.x - 0.13, hero.pos.y + 0.03, hero.pos.z - 0.09);
   }
@@ -3274,7 +3276,7 @@ function frame(now){
     else camStable = 0;
     if (!lastCamP){ lastCamP = new THREE.Vector3(); lastCamD = new THREE.Vector3(); }
     lastCamP.copy(cp); lastCamD.copy(cd);
-    if (!window.__revealed && frames > 2 && (camStable >= 3 || performance.now() > revealAt)){
+    if (!window.__revealed && frames > 2 && (camStable >= 3 || performance.now() > revealAt) && (!window.__glbGate || window.__glbReady)){
       window.__revealed = true;
       loadEl.classList.add('gone');
       hintEl.classList.add('show');
@@ -5684,6 +5686,7 @@ window.__glbLog = [];
     + (q.has('glbdiag') ? '' : 'display:none');
   document.body.appendChild(dbg);
   const flush = () => { dbg.textContent = window.__glbLog.join('\n'); };
+  heroMesh.visible = false; heroOutline.visible = false; spriteMesh.visible = false;
   try {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
     log('loader ok');
@@ -5739,11 +5742,14 @@ window.__glbLog = [];
         if (m.metalness !== undefined) m.metalness = 0.0;
         if (m.roughness !== undefined) m.roughness = 0.92;
         if (m.envMapIntensity !== undefined) m.envMapIntensity = 1.15;
+        // the export's base-colour texture is dark: lift the body/cloth material only, never the
+        // bronze spear, which blows out white if it is scaled with it.
+        if (m.name === 'paint' && m.color) m.color.setScalar(1.38);
         m.needsUpdate = true;
       }
     });
     const skinned = [];
-    model.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); if (o.isMesh){ o.frustumCulled = false; o.castShadow = false; } });
+    model.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); if (o.isMesh){ o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; } });
     log('skinned meshes ' + skinned.length + ', bones ' + (skinned[0] ? skinned[0].skeleton.bones.length : 0));
     const spear = model.getObjectByName('spear');
     const handR = model.getObjectByName('hand.R');
@@ -5751,6 +5757,16 @@ window.__glbLog = [];
     window.__glbHero = { model, mixer, aIdle, aWalk, spear, handR, sc };
     if (q.has('glbwalk')) { window.__glbAutoWalk = true; window.__glbWalkForce = true; }
     const poseT = q.has('glbpose') ? parseFloat(q.get('glbpose') || '0.42') : null;
+    const test = q.has('glbtest') ? q.get('glbtest') : null;
+    if (test === '1'){
+      model.traverse(o => { if (o.isMesh && o.material && o.material.color) o.material.color.setScalar(1.45); });
+      log('test 1: texture brightened x1.45');
+    } else if (test === '2'){
+      const fill = new THREE.PointLight(0xfff2e0, 7.0, 7.0, 2.0);
+      fill.position.set(0.9, 1.5, 1.1);
+      heroRoot.add(fill);
+      log('test 2: point fill 7cd on the hero');
+    } else log('test 0: as-is');
     let w = 0, t = 0;
     const clk = new THREE.Clock();
     function glbTick(){
@@ -5779,8 +5795,9 @@ window.__glbLog = [];
       requestAnimationFrame(glbTick);
     }
     glbTick();
-    log('ready');
+    window.__glbReady = true; log('ready');
   } catch (e) {
+    window.__glbReady = true;
     log('ERROR ' + ((e && e.stack) || e));
     console.error(e);
     const el = document.getElementById('loadErr');
